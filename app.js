@@ -332,7 +332,7 @@ async function mountBody() {
   const slot = document.getElementById('body-slot');
   if (!slot) return;
   try {
-    bodyMod = bodyMod || await import('./body.js?v=4');
+    bodyMod = bodyMod || await import('./body.js?v=5');
     if (document.getElementById('body-slot') === slot) bodyMod.attach(slot, bodyApi);
   } catch (e) {
     slot.innerHTML = `<div class="card"><p class="small muted">The body map couldn’t load. Check your connection and try again.</p></div>`;
@@ -548,8 +548,8 @@ function render() {
   if (onBody) mountBody();
 }
 function viewBody() {
-  return `${S.returnForm ? '' : `<div class="top"><div><h1>Body</h1><div class="sub">Tap where it hurts. Drag to turn, pinch to zoom.</div></div></div>`}
-    ${S.returnForm ? `<div class="top"><div><h1>Log pain</h1><div class="sub">Tap the structure, then “Log pain here”.</div></div></div>` : ''}
+  return `${S.returnForm ? '' : `<div class="top"><div><div class="eyebrow">Diagnostics · body map</div><h1>Body</h1><div class="sub">Tap where it hurts. Drag to turn, pinch to zoom.</div></div></div>`}
+    ${S.returnForm ? `<div class="top"><div><div class="eyebrow">Diagnostics · log</div><h1>Log pain</h1><div class="sub">Tap the structure, then “Log pain here”.</div></div></div>` : ''}
     <div id="body-slot"></div>`;
 }
 
@@ -574,8 +574,10 @@ function viewToday() {
   const t = today(), d = day(t), y = addDays(t, -1), yd = day(y);
   const b = brief();
   const parts = [];
-  parts.push(`<div class="top"><div><h1>${greeting()}, ${CFG.name}</h1><div class="sub">${fmtDay(t, { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
+  const alerts = allFlags().filter((f) => f.level !== 'info').length;
+  parts.push(`<div class="top"><div><div class="eyebrow"><span class="status-dot ${alerts ? 'amber' : ''}"></span>${alerts ? `${alerts} alert${alerts > 1 ? 's' : ''} on board` : 'All systems nominal'}</div><h1>${greeting()}, ${CFG.name}</h1><div class="sub">${fmtDay(t, { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
     <div class="streak"><b>${streak()}</b><span>day streak</span></div></div>`);
+  parts.push(statusDeck(t));
 
   // What's due
   const isWeekend = dow(t) === 0 || (dow(t) === 6 && hour() >= 17) || (dow(t) === 1 && hour() < 12);
@@ -638,6 +640,21 @@ function viewToday() {
   }
   if (S.dirty) parts.push(`<p class="tiny">Some check-ins are saved on this device and will sync when you’re online.</p>`);
   return parts.join('');
+}
+// Telemetry strip at the top of Today: the numbers that matter at a glance.
+function statusDeck(t) {
+  const r = readiness(t), m = day(t).morning, g = dayGoals(t), tot = dayTotals(t), p = planFor(t);
+  const tile = (k, v, sub, tone = '', tab = '') => `<div class="tile ${tone}"${tab ? ` data-action="tab" data-tab="${tab}"` : ''}><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  const sleep = totalSleep(t);
+  const pct = (a, b) => Math.min(100, Math.round((a / b) * 100));
+  return `<div class="deck">
+    ${tile('Readiness', r ? r.score : '--', r ? r.band.name : 'Awaiting check-in', r ? (r.score >= 65 ? 'good' : r.score >= 50 ? 'amber' : 'bad') : '')}
+    ${tile('Sleep', sleep != null ? r1(sleep) + '<small>h</small>' : '--', m && m.bedtime ? 'Lights out ' + esc(m.bedtime) : 'Not logged', sleep != null ? (sleep >= 7.5 ? 'good' : sleep >= 6.5 ? '' : 'amber') : '')}
+    ${tile('Session', p && p.type ? (p.type === 'Rest' ? 'Rest' : esc(p.time && /^\d\d:\d\d$/.test(p.time) ? p.time : '--:--')) : '--', p && p.type && p.type !== 'Rest' ? esc(p.type) : 'Recover well')}
+    ${tile('Protein', Math.round(tot.p) + '<small>g</small>', `${pct(tot.p, g.p)}% of ${g.p} g`, tot.p >= g.p ? 'good' : '', 'fuel')}
+    ${tile('Fuel', Math.round(tot.kcal), `${pct(tot.kcal, g.kcal)}% of ${g.kcal} kcal`, '', 'fuel')}
+    ${tile('Water', r1(tot.water / 1000) + '<small>L</small>', `${pct(tot.water, g.water)}% of ${r1(g.water / 1000)} L`, tot.water >= g.water ? 'good' : '', 'fuel')}
+  </div>`;
 }
 function cta(type, date, title, sub) {
   return `<button class="cta" data-action="open" data-type="${type}" data-date="${date}"><div><b>${title}</b><span>${sub}</span></div><div class="arrow">→</div></button>`;
@@ -1012,7 +1029,7 @@ function viewTrends() {
   const ev = (k) => (d) => (day(d).evening || {})[k];
   const mo = (k) => (d) => (day(d).morning || {})[k];
   const logged = sortedDays().filter((d) => daysBetween(d, today()) < n);
-  let html = `<div class="top"><div><h1>Trends</h1><div class="sub">${logged.length} days logged in this range</div></div></div>`;
+  let html = `<div class="top"><div><div class="eyebrow">Telemetry · long range</div><h1>Trends</h1><div class="sub">${logged.length} days logged in this range</div></div></div>`;
   html += `<div class="range">${[30, 90, 365].map((r) => `<button data-action="range" data-value="${r}" class="${n === r ? 'on' : ''}">${r === 365 ? '1 year' : r + ' days'}</button>`).join('')}</div>`;
   const a = acwr();
   html += `<div class="stats">
@@ -1039,7 +1056,7 @@ function viewTrends() {
   const W = 340, H = 130, bw = (W - 8) / n;
   let bars = `<svg class="chart" viewBox="0 0 ${W} ${H}">`;
   lp.forEach((p, i) => { if (p.y) { const hh = (p.y / maxL) * (H - 16); bars += `<rect x="${4 + i * bw}" y="${H - 14 - hh}" width="${Math.max(1, bw - 1)}" height="${hh}" rx="1.5" fill="url(#g)"/>`; } });
-  bars += `<defs><linearGradient id="g" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#B0129B"/><stop offset="1" stop-color="#FF8A00"/></linearGradient></defs><text x="4" y="${H - 2}" fill="#7D7487" font-size="9">${fmtDay(lp[0].d, { day: 'numeric', month: 'short' })}</text><text x="${W - 4}" y="${H - 2}" fill="#7D7487" font-size="9" text-anchor="end">Today</text></svg>`;
+  bars += `<defs><linearGradient id="g" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#8B7CFF"/><stop offset="1" stop-color="#36E2FF"/></linearGradient></defs><text x="4" y="${H - 2}" fill="#7D7487" font-size="9">${fmtDay(lp[0].d, { day: 'numeric', month: 'short' })}</text><text x="${W - 4}" y="${H - 2}" fill="#7D7487" font-size="9" text-anchor="end">Today</text></svg>`;
   html += `<div class="card"><h3>Training load (minutes × intensity)</h3>${bars}<p class="tiny" style="margin-top:6px">Load ratio = this week vs your 4-week average. 0.8–1.3 is the sweet spot; above 1.5 raises injury risk.</p></div>`;
   const weeks = Object.keys(S.data.weeks || {}).sort().filter((w) => daysBetween(w, today()) < n);
   if (weeks.length >= 2) {
@@ -1131,7 +1148,7 @@ function viewJournal() {
   items.sort((a, b) => b.d.localeCompare(a.d));
   const qy = S.jq.toLowerCase();
   const shown = qy ? items.filter((i) => i.text.toLowerCase().includes(qy)) : items;
-  let html = `<div class="top"><div><h1>Journal</h1><div class="sub">${items.length} entries</div></div></div>`;
+  let html = `<div class="top"><div><div class="eyebrow">Ship's log</div><h1>Journal</h1><div class="sub">${items.length} entries</div></div></div>`;
   html += `<input class="field" data-action="search" placeholder="Search your journal" value="${esc(S.jq)}" style="margin-bottom:12px">`;
   html += `<div class="card">${shown.length ? shown.map((i) => `<div class="jentry"><div class="d">${fmtDay(i.d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}${i.kind ? ' · ' + i.kind : ''}${i.priv ? ' · private' : ''}</div><p>${esc(i.text)}</p></div>`).join('') : '<p class="small muted">Your evening journal entries will collect here.</p>'}</div>`;
   return html;
@@ -1140,7 +1157,7 @@ function viewJournal() {
 /* ---------- settings ---------- */
 function viewSettings() {
   const push = LS.get('push', false);
-  return `<div class="top"><div><h1>Settings</h1><div class="sub">Data: github.com/${CFG.owner}/${CFG.repo} (private)</div></div></div>
+  return `<div class="top"><div><div class="eyebrow">Systems</div><h1>Settings</h1><div class="sub">Data: github.com/${CFG.owner}/${CFG.repo} (private)</div></div></div>
   <div class="card"><h3>Reminders</h3><p class="small muted" style="margin-bottom:12px">06:30 and 21:30, plus a nudge if you miss one. On iPhone this works once Kairos is on your Home Screen.</p>
     <button class="btn full" data-action="push">${push ? 'Reminders on · tap to refresh' : 'Turn on reminders'}</button></div>
   <div class="card"><h3>This device</h3>

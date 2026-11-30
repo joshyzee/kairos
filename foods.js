@@ -41,9 +41,20 @@ const FOOD_ROWS = [
   ['Beef stew', 'stew|beef stew|oxtail|potjie', 240, 'cup', { cup: 240, bowl: 300, plate: 300 }, 110, 10, 7, 5, 1.3, 2, 300, 300, 20, 1.5, 20, 2.5, 3, 0, 1, 12],
   ['Spaghetti bolognese', 'spaghetti bolognese|bolognese|spag bol|lasagne|lasagna', 350, 'plate', { cup: 240, bowl: 350 }, 135, 7, 16, 5, 1.5, 3, 250, 250, 25, 1.3, 22, 1.3, 4, 0, 0.5, 15],
   ['Macaroni and cheese', 'mac and cheese|macaroni cheese|macaroni and cheese', 250, 'portion', { cup: 200, bowl: 300 }, 164, 6.5, 20, 6.6, 1, 2, 400, 100, 140, 0.8, 18, 0.8, 0, 0.1, 0.2, 10],
+  // ---- Josh's Phase Two staples (weighed dry where he cooks from dry)
+  ['Brown lentils (dry)', 'dry lentil|dry brown lentil|brown lentil dry|uncooked lentil', 70, '70 g dry', { cup: 190 }, 352, 25, 60, 1.1, 11, 2, 6, 677, 35, 6.5, 47, 3.3, 4.5, 0, 0, 479],
+  ['Sugar beans (dry)', 'dry sugar bean|dry bean|dry kidney bean', 45, '45 g dry', { cup: 185 }, 333, 22, 60, 1.2, 16, 2, 12, 1400, 140, 8, 140, 2.8, 4, 0, 0, 390],
+  ['Chickpeas (dry / roasted)', 'dry chickpea|roasted chickpea|roast chickpea|chickpea snack', 80, '80 g dry', { cup: 200, handful: 30 }, 364, 19.3, 60.7, 6, 17.4, 10.7, 24, 875, 105, 6.2, 115, 3.4, 4, 0, 0, 557],
+  ['Rice (dry)', 'dry rice|uncooked rice|raw rice', 40, '40 g dry', { cup: 185 }, 360, 6.6, 80, 0.6, 1.3, 0.1, 5, 86, 9, 0.8, 25, 1.1, 0, 0, 0, 8],
+  ['Low-fat milk powder', 'milk powder|low fat milk powder|skim milk powder|nespray|dried milk|powdered milk|fortigrow', 60, '60 g', { tbsp: 8, scoop: 20, cup: 70 }, 362, 35, 52, 0.8, 0, 52, 535, 1700, 1250, 0.4, 110, 4, 6, 5, 4, 50],
+  ['Low-fat plain yoghurt', 'low fat yoghurt|low fat plain yoghurt|plain low fat yoghurt|low fat yogurt|bulgarian yoghurt|fair cape yoghurt', 250, '250 g', { cup: 245, tub: 1000 }, 56, 3.8, 6, 1.5, 0, 6, 50, 170, 140, 0.1, 13, 0.6, 1, 0, 0.4, 10],
+  ['Oat and banana bake', 'oat and banana bake|oat banana bake|banana bake|oat bake|bake square', 60, 'square', { square: 60, piece: 60, slice: 60 }, 317, 10, 48, 9.5, 5, 15, 120, 400, 50, 2, 80, 1.5, 3, 0, 0, 25],
+  ['Tofu', 'tofu', 100, 'portion', 0, 144, 17, 3, 9, 2, 0.6, 14, 237, 680, 2.7, 58, 1.6, 0, 0, 0, 29],
+  ['Lemon', 'lemon|lemon juice|squeeze of lemon', 15, 'squeeze', 0, 29, 1.1, 9.3, 0.3, 2.8, 2.5, 2, 138, 26, 0.6, 8, 0.1, 53, 0, 0, 11],
+  ['Creatine', 'creatine', 5, 'scoop', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   // ---- dairy, protein
   ['Milk (full cream)', 'milk|full cream milk|whole milk|amasi|maas', 250, 'glass', { cup: 250, glass: 250 }, 61, 3.2, 4.8, 3.3, 0, 5, 43, 150, 113, 0, 10, 0.4, 0, 1, 0.45, 5],
-  ['Milk (low fat)', 'low fat milk|2% milk|semi skimmed milk|lite milk', 250, 'glass', { cup: 250, glass: 250 }, 50, 3.3, 4.8, 2, 0, 5, 47, 140, 120, 0, 11, 0.5, 0.2, 1.2, 0.5, 5],
+  ['Milk (low fat)', 'low fat milk|2% milk|semi skimmed milk|lite milk|low fat milk 2%', 250, 'glass', { cup: 250, glass: 250 }, 50, 3.3, 4.8, 2, 0, 5, 47, 140, 120, 0, 11, 0.5, 0.2, 1.2, 0.5, 5],
   ['Milk (fat free)', 'skim milk|fat free milk|skimmed milk', 250, 'glass', { cup: 250, glass: 250 }, 34, 3.4, 5, 0.1, 0, 5, 42, 156, 122, 0, 11, 0.4, 0, 1.2, 0.5, 5],
   ['Chocolate milk', 'chocolate milk|steri stumpie|stumpie|milkshake|iced coffee', 350, 'bottle', { cup: 250, glass: 250 }, 83, 3.2, 12, 2.3, 0.5, 11, 60, 170, 110, 0.3, 13, 0.4, 0, 1, 0.3, 5],
   ['Yoghurt (plain)', 'yoghurt|yogurt|plain yoghurt|natural yoghurt', 175, 'tub', { cup: 245, tub: 175 }, 61, 3.5, 4.7, 3.3, 0, 4.7, 46, 155, 121, 0.1, 12, 0.6, 0.5, 0.1, 0.4, 7],
@@ -155,7 +166,7 @@ const UNIT_WORDS = {
   slice: 'slice', slices: 'slice', piece: 'piece', pieces: 'piece', scoop: 'scoop', scoops: 'scoop', handful: 'handful', handfuls: 'handful',
   bowl: 'bowl', bowls: 'bowl', plate: 'plate', plates: 'plate', glass: 'glass', glasses: 'glass', can: 'can', cans: 'can', tin: 'can', tins: 'can',
   bottle: 'bottle', bottles: 'bottle', packet: 'packet', packets: 'packet', pack: 'packet', bar: 'bar', bars: 'bar', tub: 'tub', tubs: 'tub',
-  serving: 'serving', servings: 'serving', portion: 'serving', portions: 'serving', half: 'half', box: 'box', slab: 'slab',
+  square: 'square', squares: 'square', serving: 'serving', servings: 'serving', portion: 'serving', portions: 'serving', half: 'half', box: 'box', slab: 'slab',
 };
 const UNIT_DEFAULT = { cup: 240, mug: 300, tbsp: 15, tsp: 5, handful: 30, bowl: 300, plate: 350, glass: 250, can: 330, bottle: 500, packet: 50, bar: 50, tub: 175, scoop: 30, box: 200, slab: 80 };
 const FOODS = FOOD_ROWS.map((r) => ({ name: r[0], aliases: r[1].split('|'), s: r[2], sl: r[3], u: r[4] || {}, v: Object.fromEntries(NUTR.map((k, i) => [k, r[5 + i]])) }));

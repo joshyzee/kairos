@@ -15,7 +15,7 @@ const LOOK = {
 };
 const BASE = { skin: 0xcfc3b4, muscles: 0xb8675e, bones: 0xebe4d6, nerves: 0xf0b44c };
 const DERM = { C: 0x7fb8ff, T: 0x8fdcaa, L: 0xf0b44c, S: 0xc9a0ff, V: 0xff9fb0 };
-const GHOST = 0xc3cad4, SELECT = 0xff4d6a, BG = 0x10141b;
+const GHOST = 0xc3cad4, SELECT = 0xff4d6a, BG = 0x050b12;
 const HEAT = [0xf0b44c, 0xff6f61, 0xff3d5a, 0xb0129b];
 const TYPES = ['Sharp', 'Dull', 'Burning', 'Tingling', 'Stiffness', 'Other'];
 const TIMINGS = ['At rest', 'During session', 'After session'];

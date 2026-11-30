@@ -57,23 +57,43 @@ const nowHM = () => { const n = new Date(); return `${pad(n.getHours())}:${pad(n
 const hOf = (hm) => { const [h, m] = String(hm || '12:00').split(':').map(Number); return h + (m || 0) / 60; };
 
 /* ---------- goals ---------- */
-// Josh's aim (Nov 2026): get very lean while keeping and building muscle. High protein, carbs matched to the session,
-// a calorie floor so hard days are never under-fuelled. All editable under "Your targets".
-const GOAL_DEFAULTS = { weight: 83, protein: 2.2, fat: 0.9, carbs: { high: 4.5, medium: 3.5, light: 3, rest: 2.5 }, floor: 2100, water: 35 };
-function goals() { const g = foodState().data.goals || {}; return { ...GOAL_DEFAULTS, ...g, carbs: { ...GOAL_DEFAULTS.carbs, ...(g.carbs || {}) } }; }
-const LOAD_NAMES = { high: 'High-carb day', medium: 'Moderate-carb day', light: 'Light day', rest: 'Rest day' };
+// Josh's Phase Two plan (Oct–Dec 2026, "Return to Track & Muscle Build"): recomposition on a shallow deficit.
+// Protein 165 g every day, fat 55 g, carbs and calories by day type. Feb target 79–80 kg at 11.5–12.5% body fat.
+// No eggs, cheese, whey, avocado, meat or fish: protein comes from lentils, chickpeas, sugar beans, yoghurt, milk powder and milk.
+const GOAL_DEFAULTS = {
+  weight: 82.6, water: 35,
+  days: { track: { kcal: 2800, p: 165, c: 410, f: 55 }, gym: { kcal: 2600, p: 165, c: 360, f: 55 }, rest: { kcal: 2100, p: 165, c: 235, f: 55 } },
+};
+function goals() {
+  const g = foodState().data.goals || {};
+  const days = {}; for (const k of ['track', 'gym', 'rest']) days[k] = { ...GOAL_DEFAULTS.days[k], ...((g.days || {})[k] || {}) };
+  return { weight: latestWeight() || g.weight || GOAL_DEFAULTS.weight, water: g.water || GOAL_DEFAULTS.water, days, updated: g.updated };
+}
+// Which plan day each session is. His track sessions are all "track days"; the lighter Thursday counts as a gym day.
+const DAY_TYPE = { 'Speed + Strength': 'track', 'Speed Endurance': 'track', 'Speed Volume': 'track', 'Sleds + Starts': 'track', 'Hills': 'track', 'Race': 'track', 'Aerobic + Isometrics': 'gym', 'Gym': 'gym', 'Other': 'gym', 'Recovery': 'rest', 'Rest': 'rest' };
+const LOAD_NAMES = { track: 'Track day', gym: 'Gym day', rest: 'Rest day' };
 function dayGoals(d) {
   const g = goals(), p = planFor(d), s = p && p.type ? sessionInfo(p.type) : null;
-  const level = s ? s.load : 'medium';
-  const protein = Math.round(g.weight * g.protein), fat = Math.round(g.weight * g.fat), carbs = Math.round(g.weight * g.carbs[level]);
-  const kcal = Math.max(g.floor, protein * 4 + carbs * 4 + fat * 9);
+  const level = (p && p.type && (DAY_TYPE[p.type] || DAY_TYPE[LEGACY_SESSIONS[p.type]])) || 'gym';
+  const t = g.days[level];
   const water = Math.round((g.weight * g.water + ((s && s.min) || 0) / 60 * 500) / 50) * 50;
-  return { kcal, p: protein, c: carbs, f: fat, water, level, plan: p, session: s };
+  return { kcal: t.kcal, p: t.p, c: t.c, f: t.f, water, level, plan: p, session: s };
+}
+// Foods his plan leaves out. Still counted if he eats them, just marked.
+const NOT_IN_PLAN = new Set(['Egg', 'Egg white', 'Chicken breast', 'Chicken thigh', 'Quarter chicken', 'Chicken wings', 'Chicken nuggets', 'Beef mince', 'Steak', 'Boerewors', 'Lamb chop', 'Pork chop', 'Bacon', 'Ham', 'Vienna / polony', 'Biltong', 'Tuna', 'Salmon', 'Hake / white fish', 'Fried fish (battered)', 'Pilchards', 'Cheddar cheese', 'Feta', 'Whey protein', 'Protein bar', 'Avocado', 'Burger', 'Chicken curry', 'Beef stew', 'Spaghetti bolognese', 'Meat pie']);
+const SUPPS = [{ id: 'creatine', name: 'Creatine', dose: '5 g' }, { id: 'b12', name: 'B12', dose: '1000 µg' }, { id: 'iron', name: 'Iron', dose: '25 mg · alternate days, fasted, with orange juice, never with dairy' }];
+const latestWeight = () => { const w = (foodState().data.logs || []).filter((l) => !l.deleted && l.kind === 'weight').sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).pop(); return w ? w.kg : null; };
+function weightTrend() {
+  const ws = (foodState().data.logs || []).filter((l) => !l.deleted && l.kind === 'weight');
+  const inRange = (a, b) => ws.filter((w) => w.date > addDays(today(), -a) && w.date <= addDays(today(), -b)).map((w) => w.kg);
+  const now = inRange(7, 0), prev = inRange(14, 7);
+  return { now: now.length ? avg(now) : null, prev: prev.length ? avg(prev) : null, change: now.length && prev.length ? avg(now) - avg(prev) : null, n: ws.length };
 }
 
 /* ---------- parsing what he ate ---------- */
 const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, half: 0.5, quarter: 0.25, couple: 2, few: 3, some: 1 };
 const CONDIMENT = { 'Milk (full cream)': 100, 'Milk (low fat)': 100, 'Milk (fat free)': 100, Butter: 7, Honey: 10, Sugar: 4, 'Peanut butter': 16, 'Cheddar cheese': 20, Jam: 15, Mayonnaise: 10, 'Tomato sauce': 15, 'Olive oil': 7, Avocado: 50, Hummus: 30 };
+const DRY_OF = { 'Lentils': 'Brown lentils (dry)', 'Kidney beans': 'Sugar beans (dry)', 'Chickpeas': 'Chickpeas (dry)', 'Rice (white, cooked)': 'Rice (dry)', 'Rice (brown, cooked)': 'Rice (dry)', 'Samp and beans': 'Sugar beans (dry)' };
 const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
 const singular = (w) => (w.length > 3 && /ies$/.test(w) ? w.slice(0, -3) + 'y' : w.length > 4 && /(oes|ches|shes|sses)$/.test(w) ? w.slice(0, -2) : w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w);
 let PROTECT = null;
@@ -92,15 +112,18 @@ function matchFood(t) {
 }
 function parseMeal(text) {
   if (!PROTECT) PROTECT = FOODS.flatMap((f) => f.aliases).filter((a) => / (and|with) /.test(a)).sort((a, b) => b.length - a.length);
-  let s = ' ' + norm(text) + ' ';
+  let s = ' ' + norm(text).replace(/[()]/g, ' ').replace(/·/g, ',').replace(/\blow-fat\b/g, 'low fat').replace(/\s+/g, ' ') + ' ';
   for (const a of PROTECT) s = s.split(` ${a} `).join(` ${a.replace(/ /g, '_')} `);
   const parts = [];
   for (const chunk of s.split(/,|;|\+|&|\n| and | plus /)) {
-    chunk.split(/ with /).forEach((p, i) => { const q = p.replace(/_/g, ' ').trim(); if (q) parts.push({ q, side: i > 0, head: i > 0 ? parts[parts.length - 1] : null }); });
+    chunk.split(/ with | cooked in | made with | topped with | mixed with /).forEach((p, i) => { const q = p.replace(/_/g, ' ').trim(); if (q) parts.push({ q, side: i > 0, head: i > 0 ? parts[parts.length - 1] : null }); });
   }
   const items = [], water = [];
   for (const part of parts) {
     let t = part.q, qty = null, unit = null;
+    // "brown lentils (110 g dry)": weighed dry, as his plan does
+    const dry = /\b(dry|dried|uncooked|raw weight)\b/.test(t);
+    if (dry) t = t.replace(/\b(dry|dried|uncooked|raw weight)\b/g, ' ').replace(/\s+/g, ' ').trim();
     let m = t.match(/^(\d+(?:[.,]\d+)?|\d+\/\d+)\s*(?:x\s+|×\s*)?/);
     if (m) { qty = m[1].includes('/') ? m[1].split('/').reduce((a, b) => a / b) : parseFloat(m[1].replace(',', '.')); t = t.slice(m[0].length); }
     else if ((m = t.match(/^(a couple of|a few|half an?|half|a quarter of|quarter|an?|one|two|three|four|five|six|seven|eight|nine|ten|couple of|few|some)\b\s*/))) {
@@ -116,7 +139,8 @@ function parseMeal(text) {
       const ml = unit === 'ml' ? n : unit === 'l' ? n * 1000 : unit === 'bottle' ? n * 500 : unit === 'cup' || unit === 'mug' ? n * 250 : (n > 20 ? n : n * 250);
       water.push(Math.round(ml)); continue;
     }
-    const food = matchFood(t);
+    let food = matchFood(t);
+    if (food && dry && DRY_OF[food.name]) food = foodByName(DRY_OF[food.name]) || food;
     if (!food) { items.push({ q: part.q, food: null, grams: null }); continue; }
     let grams;
     const n = qty == null ? 1 : qty;
@@ -216,17 +240,27 @@ function fuelTips(d) {
   const lastMeal = meals.length ? Math.max(...meals.filter((t) => t <= now), 0) : 0;
   if (s && s.min && p.time && /^\d\d:\d\d$/.test(p.time)) {
     const T = hOf(p.time), end = T + s.min / 60;
-    if (now < T && T - now <= 3.5 && (T - (lastMeal || 0)) > 3) tips.push(`Your ${p.type} session is at ${p.time}. Eat 40–60 g of carbs about 90 minutes before it, e.g. 2 slices of toast with honey and a banana.`);
+    if (now < T && T - now <= 3.5 && (T - (lastMeal || 0)) > 3) tips.push(`Your ${p.type} session is at ${p.time}. Eat 40–60 g of carbs about 90 minutes before it, e.g. your 2 slices of brown bread and a banana.`);
     if (now >= end && now - end <= 2.5) {
       const post = foodLogs(d).filter((l) => l.kind === 'meal' && hOf(l.time) >= end).reduce((a, l) => a + mealNutr(l).p, 0);
-      if (post < 25) tips.push('Session done. Get 30–40 g of protein and some carbs in the next hour, e.g. a whey shake and a banana, or chicken and rice.');
+      if (post < 25) tips.push('Session done. Get 30–40 g of protein and some carbs in the next hour, e.g. 250 g low-fat yoghurt with milk powder, or your lentil and bean dinner.');
     }
   }
   const pace = g.water * Math.max(0, Math.min(1, (now - 7) / 14));
   if (pace - tot.water > 500) tips.push(`You’re ${fmtL(pace - tot.water)} behind on water for this time of day. Drink a big glass now.`);
-  if (now >= 15 && tot.p < g.p * 0.45) tips.push(`Protein is at ${Math.round(tot.p)} g of ${g.p} g. Make your next two meals protein-heavy (eggs, chicken, Greek yoghurt, tuna).`);
-  if (now >= 20 && tot.kcal < g.kcal * 0.7 && tot.meals) tips.push(`You’re about ${Math.round(g.kcal - tot.kcal)} kcal short today. Staying lean shouldn’t cost you muscle or recovery, so have a proper dinner.`);
-  return tips.slice(0, 2);
+  if (now >= 15 && tot.p < g.p * 0.45) tips.push(`Protein is at ${Math.round(tot.p)} g of ${g.p} g. Lean on your plan’s heavy hitters: yoghurt with milk powder, lentils, chickpeas, milk.`);
+  if (now >= 20 && tot.kcal < g.kcal * 0.7 && tot.meals) tips.push(`You’re about ${Math.round(g.kcal - tot.kcal)} kcal short today. Your plan is a shallow deficit on purpose: a big one switches off muscle building. Have a proper dinner.`);
+  // Plan red line: protein under target 3 days running
+  const last3 = [1, 2, 3].map((i) => addDays(d, -i)).filter((x) => foodLogs(x).some((l) => l.kind === 'meal'));
+  if (last3.length === 3 && last3.every((x) => dayTotals(x).p < dayGoals(x).p)) tips.unshift(`Protein has been under ${g.p} g for 3 days. Your plan says fix this before anything else: it is the only thing protecting muscle in a deficit.`);
+  // Iron: tea or coffee within an hour of a legume meal blocks absorption
+  const ms = foodLogs(d).filter((l) => l.kind === 'meal');
+  const legume = ms.filter((l) => (l.items || []).some((it) => /lentil|bean|chickpea/i.test(it.food || '')));
+  const tea = ms.filter((l) => (l.items || []).some((it) => /Coffee|Tea/.test(it.food || '')));
+  if (legume.some((a) => tea.some((b) => Math.abs(hOf(a.time) - hOf(b.time)) < 1))) tips.push('Tea or coffee within an hour of a legume meal blocks most of its iron. Keep them an hour apart, and add lemon to the dal.');
+  const w = weightTrend();
+  if (w.change != null && w.change < -0.6) tips.unshift(`You’re losing ${Math.abs(w.change).toFixed(1)} kg a week. Your plan’s red line: add 250 kcal to training days.`);
+  return tips.slice(0, 3);
 }
 
 /* ---------- views ---------- */
@@ -319,58 +353,98 @@ function microCard(tot, d) {
     ${high ? '<p class="small" style="margin-top:6px">Sodium has averaged above 3 500 mg. On hard sweaty days that’s fine; otherwise watch processed meat, crisps and sauces.</p>' : ''}
     <p class="tiny" style="margin-top:8px">Bars show today against a daily target for an active man your age. Estimates from a food list, so treat them as a guide. Vitamin D mostly comes from sunlight.</p></details>`;
 }
+// His plan's track day, meal by meal (Phase Two). On gym and rest days the 15:30 snack drops.
+const PLAN_MEALS = [
+  { t: '07:00', n: 'Breakfast', text: '55 g oats cooked in 350 ml low-fat milk, 1 banana, 10 g peanut butter' },
+  { t: '10:00', n: 'Mid-morning', text: 'roasted chickpeas (80 g dry), 15 g raw peanuts, 250 g low-fat plain yoghurt' },
+  { t: '13:00', n: 'Lunch', text: 'brown lentil dal (110 g dry), 200 g spinach, mixed veg, 1 tsp oil, lemon' },
+  { t: '15:30', n: 'Pre-track', text: '2 slices brown bread, 1 banana', only: 'track' },
+  { t: '18:45', n: 'Dinner', text: 'brown lentils (70 g dry), sugar beans (45 g dry), rice (40 g dry), kale, mixed veg, tomato' },
+  { t: '21:00', n: 'Evening', text: '250 g low-fat plain yoghurt, 60 g low-fat milk powder' },
+];
 function previewHtml() {
   const t = FUEL_UI.text.trim();
   if (!t) return '';
   const { items, water } = parseMeal(t);
   const rows = items.map((it) => {
     const n = itemNutr(it);
-    return `<div class="pv-row ${n ? '' : 'pend'}"><span>${esc(it.q)}</span><span>${n ? `${esc(it.food)} · ${it.grams} g · <b>${Math.round(n.kcal)}</b> kcal · ${fmtN(n.p)} g P` : 'Not on the list: Claude estimates it overnight'}</span></div>`;
+    const off = it.food && NOT_IN_PLAN.has(it.food) ? ' <span class="tag-off">not in plan</span>' : '';
+    return `<div class="pv-row ${n ? '' : 'pend'}"><span>${esc(it.q)}${off}</span><span>${n ? `${esc(it.food)} · ${it.grams} g · <b>${Math.round(n.kcal)}</b> kcal · ${fmtN(n.p)} g P` : 'Not on the list: Claude estimates it overnight'}</span></div>`;
   });
   if (water.length) rows.push(`<div class="pv-row"><span>water</span><span>${fmtL(water.reduce((a, b) => a + b, 0))} added to water</span></div>`);
   const tot = sumNutr(items.map(itemNutr));
   return rows.join('') + (items.length ? `<div class="pv-tot">≈ ${Math.round(tot.kcal)} kcal · P ${Math.round(tot.p)} g · C ${Math.round(tot.c)} g · F ${Math.round(tot.f)} g</div>` : '');
+}
+// Four ring gauges across the top of Fuel
+function gaugeDeck(tot, g, reached) {
+  const R = 26, C = 2 * Math.PI * R;
+  const one = (k, label, u, col) => {
+    const pct = g[k] ? tot[k] / g[k] : 0, over = k === 'f' && pct > 1.15, hit = pct >= 1 && !over;
+    const c = over ? 'var(--bad)' : hit ? 'var(--good)' : col;
+    return `<div class="gauge"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="${R}" class="g-track"/><circle cx="32" cy="32" r="${R}" class="g-val" style="stroke:${c}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - Math.min(1, pct))).toFixed(1)}" transform="rotate(-90 32 32)"/><text x="32" y="36" text-anchor="middle">${Math.round(pct * 100)}%</text></svg>
+      <div class="g-k">${label}</div><div class="g-v">${Math.round(tot[k])}<small>/${g[k]}${u}</small></div>${reached[k] ? `<div class="g-at">✓ ${reached[k]}</div>` : ''}</div>`;
+  };
+  return `<div class="deck gauges">${one('kcal', 'Kcal', '', 'var(--acc)')}${one('p', 'Protein', 'g', 'var(--acc)')}${one('c', 'Carbs', 'g', 'var(--acc-2)')}${one('f', 'Fat', 'g', 'var(--acc-2)')}</div>`;
+}
+function suppCard(d) {
+  const taken = (id, day) => foodLogs(day).some((l) => l.kind === 'supp' && l.supp === id);
+  const ironYesterday = taken('iron', addDays(d, -1));
+  return `<div class="card"><h3>Supplements</h3><div class="supp-row">${SUPPS.map((x) => {
+    const on = taken(x.id, d), skip = x.id === 'iron' && ironYesterday && !on;
+    return `<button class="supp ${on ? 'on' : ''} ${skip ? 'skip' : ''}" data-action="fuelsupp" data-value="${x.id}"><span class="supp-dot"></span><b>${x.name}</b><small>${on ? 'Taken' : skip ? 'Off day' : x.dose.split(' · ')[0]}</small></button>`;
+  }).join('')}</div><p class="tiny" style="margin-top:8px">Iron on alternate days, in the morning, fasted, with orange juice. Never with dairy or within an hour of tea or coffee.</p></div>`;
+}
+function weightCard() {
+  const w = weightTrend(), last = latestWeight();
+  return `<div class="card"><h3>Body weight</h3><div class="weigh"><div class="weigh-v">${last ? last.toFixed(1) : '--.-'}<small> kg</small></div>
+    <div class="weigh-meta">${w.change != null ? `<span class="${w.change < -0.6 ? 'bad' : 'ok'}">${w.change > 0 ? '+' : ''}${w.change.toFixed(2)} kg</span> vs last week` : 'Weigh in once or twice a week, same time, after waking.'}<br><span class="tiny">Plan: 81 kg in Dec, 79–80 kg by Feb. Lose under 0.6 kg a week.</span></div></div>
+    <div class="fuel-row"><input class="field" inputmode="decimal" placeholder="82.4" data-action="fuelkg" value="${esc(FUEL_UI.kg || '')}" style="width:110px"><button class="btn" data-action="fuelweigh" style="flex:1">Log weight</button></div></div>`;
 }
 function viewFuel() {
   const t = today(), d = FUEL_UI.date || t;
   if (!FUEL_UI.time) FUEL_UI.time = nowHM();
   const g = dayGoals(d), tot = dayTotals(d), reached = reachedAt(d, g);
   const isToday = d === t;
-  let html = `<div class="top"><div><h1>Fuel</h1><div class="sub fuel-nav"><button data-action="fuelday" data-value="-1" aria-label="Previous day">‹</button>${isToday ? 'Today' : fmtDay(d, { weekday: 'long', day: 'numeric', month: 'short' })}${isToday ? '' : '<button data-action="fuelday" data-value="1" aria-label="Next day">›</button>'}</div></div></div>`;
+  let html = `<div class="top"><div><div class="eyebrow">Fuel systems · Phase Two</div><h1>Fuel</h1><div class="sub fuel-nav"><button data-action="fuelday" data-value="-1" aria-label="Previous day">‹</button>${isToday ? 'Today' : fmtDay(d, { weekday: 'long', day: 'numeric', month: 'short' })}${isToday ? '' : '<button data-action="fuelday" data-value="1" aria-label="Next day">›</button>'}</div></div><div class="badge-day ${g.level}">${LOAD_NAMES[g.level]}</div></div>`;
   const p = g.plan;
-  html += `<div class="ctx" style="margin-bottom:12px"><b>${LOAD_NAMES[g.level]}</b>${p && p.type && p.type !== 'Rest' ? ` · ${esc(p.type)}${p.time && p.time !== 'Not sure yet' ? ' at ' + esc(p.time) : ''}` : ''}. Targets: ${g.kcal} kcal, ${g.p} g protein, ${g.c} g carbs, ${g.f} g fat, ${fmtL(g.water)} water.</div>`;
+  html += gaugeDeck(tot, g, reached);
+  html += `<div class="readout"><span>${p && p.type && p.type !== 'Rest' ? `${esc(p.type)}${p.time && p.time !== 'Not sure yet' ? ' · ' + esc(p.time) : ''}` : 'No session'}</span><span>Water ${fmtL(tot.water)} / ${fmtL(g.water)}</span></div>`;
   for (const tip of fuelTips(d)) html += `<div class="card flag info"><div class="bar"></div><div><span class="small">${esc(tip)}</span></div></div>`;
+  const loggedTexts = new Set(foodLogs(d).filter((l) => l.kind === 'meal').map((l) => norm(l.text)));
+  const planChips = PLAN_MEALS.filter((m) => !m.only || m.only === g.level).map((m) => `<button class="plan-chip ${loggedTexts.has(norm(m.text)) ? 'done' : ''}" data-action="fuelplan" data-value="${esc(m.text)}"><b>${m.t}</b> ${m.n}</button>`).join('');
   html += `<div class="card"><h3>Log what you ate</h3>
-    <textarea data-action="fueltext" placeholder="e.g. 3 eggs, 2 slices brown toast with butter, banana, coffee with milk" style="min-height:72px">${esc(FUEL_UI.text)}</textarea>
+    <div class="tiny" style="margin-bottom:6px">From your plan, tap to fill in (edit if it was different):</div><div class="chips plan-chips" style="margin-bottom:10px">${planChips}</div>
+    <textarea data-action="fueltext" placeholder="e.g. 55 g oats cooked in 350 ml low-fat milk, banana, 10 g peanut butter" style="min-height:72px">${esc(FUEL_UI.text)}</textarea>
     <div id="fuel-preview" class="fuel-preview">${previewHtml()}</div>
-    <div class="fuel-row"><label class="tiny">Time</label><input type="time" class="field" data-action="fueltime" value="${esc(isToday ? FUEL_UI.time : '12:00')}" style="width:120px"><button class="btn" data-action="fueladd" style="flex:1">Log it</button></div>
+    <div class="fuel-row"><label class="tiny">Time</label><input type="time" class="field" data-action="fueltime" value="${esc(isToday ? FUEL_UI.time : '12:00')}" style="width:120px"><button class="btn primary" data-action="fueladd" style="flex:1">Log it</button></div>
     ${recentChips()}</div>`;
   html += `<div class="card"><h3>Macros</h3>${macroBars(tot, g, reached)}${tot.pending ? `<p class="tiny" style="margin-top:6px">${tot.pending} item${tot.pending > 1 ? 's' : ''} waiting for Claude’s estimate overnight, not counted yet.</p>` : ''}${progressChart(d, g)}</div>`;
   html += `<div class="card"><h3>Water · ${fmtL(tot.water)} of ${fmtL(g.water)}</h3>
     <div class="chips" style="margin-bottom:8px">${[250, 500, 750].map((ml) => `<button data-action="fuelwater" data-value="${ml}">+${ml} ml</button>`).join('')}<button data-action="fuelwaterundo">Undo</button></div>${waterChart(d, g)}</div>`;
+  html += suppCard(d);
   html += `<div class="card"><h3>Energy forecast</h3>${energyChart(d)}<p class="tiny" style="margin-top:6px">${isToday ? 'Solid = so far, dashed = prediction. ' : ''}Built from your readiness, body clock, meals, gaps without food, your session and water${energyBias() ? `, adjusted by ${energyBias() > 0 ? '+' : ''}${r1(energyBias())} to match how you’ve actually rated your energy` : ''}. Log meals to keep it honest.</p></div>`;
   const meals = foodLogs(d).filter((l) => l.kind === 'meal').sort((a, b) => a.time.localeCompare(b.time));
   html += `<div class="card"><h3>${isToday ? 'Today’s' : 'That day’s'} meals</h3>${meals.length ? meals.map((l) => { const n = mealNutr(l), pend = (l.items || []).filter(isPending).length; return `<div class="meal"><div class="meal-t">${esc(l.time)}</div><div class="meal-x"><div>${esc(l.text)}</div><div class="tiny">${Math.round(n.kcal)} kcal · P ${Math.round(n.p)} · C ${Math.round(n.c)} · F ${Math.round(n.f)}${pend ? ` · ${pend} to estimate` : ''}</div></div><button class="bm-x" data-action="fueldel" data-value="${l.id}" aria-label="Delete meal">×</button></div>`; }).join('') : '<p class="small muted">Nothing logged yet.</p>'}</div>`;
   html += microCard(tot, d);
+  html += weightCard();
   html += goalsCard();
   return html;
 }
 function recentChips() {
+  const plan = new Set(PLAN_MEALS.map((m) => norm(m.text)));
   const seen = new Set(), out = [];
-  for (const l of [...foodLogs()].filter((x) => x.kind === 'meal').reverse()) { const k = norm(l.text); if (!seen.has(k)) { seen.add(k); out.push(l.text); } if (out.length >= 6) break; }
+  for (const l of [...foodLogs()].filter((x) => x.kind === 'meal').reverse()) { const k = norm(l.text); if (!seen.has(k) && !plan.has(k)) { seen.add(k); out.push(l.text); } if (out.length >= 5) break; }
   return out.length ? `<div class="tiny" style="margin:10px 0 6px">Again?</div><div class="chips">${out.map((x) => `<button data-action="fuelagain" data-value="${esc(x)}">${esc(x.length > 34 ? x.slice(0, 32) + '…' : x)}</button>`).join('')}</div>` : '';
 }
 function goalsCard() {
   const g = goals();
-  const inp = (key, val, step, label) => `<label class="goal-in"><span>${label}</span><input class="field" inputmode="decimal" data-action="fuelgoal" data-key="${key}" value="${val}" step="${step}"></label>`;
-  return `<details class="card"${FUEL_UI.goalsOpen ? ' open' : ''}><summary><h3 style="margin:0">Your targets</h3><div class="tiny">${g.weight} kg · protein ${g.protein} g/kg · fat ${g.fat} g/kg · carbs by session</div></summary>
-    <div class="goal-grid" style="margin-top:10px">
-      ${inp('weight', g.weight, 0.5, 'Body weight (kg)')}${inp('protein', g.protein, 0.1, 'Protein (g per kg)')}${inp('fat', g.fat, 0.1, 'Fat (g per kg)')}${inp('floor', g.floor, 50, 'Calorie floor (kcal)')}
-      ${inp('carbs.high', g.carbs.high, 0.5, 'Carbs, hard days (g/kg)')}${inp('carbs.medium', g.carbs.medium, 0.5, 'Carbs, moderate days')}${inp('carbs.light', g.carbs.light, 0.5, 'Carbs, light days')}${inp('carbs.rest', g.carbs.rest, 0.5, 'Carbs, rest days')}
-      ${inp('water', g.water, 1, 'Water (ml per kg)')}
-    </div>
+  const cell = (k, f) => `<input class="field" inputmode="numeric" data-action="fuelgoal" data-key="days.${k}.${f}" value="${g.days[k][f]}">`;
+  return `<details class="card"${FUEL_UI.goalsOpen ? ' open' : ''}><summary><h3 style="margin:0">Your targets</h3><div class="tiny">From your Phase Two plan · protein ${g.days.track.p} g every day · fat ${g.days.track.f} g</div></summary>
+    <div class="goal-table" style="margin-top:12px"><span></span><span>kcal</span><span>P g</span><span>C g</span><span>F g</span>
+      ${['track', 'gym', 'rest'].map((k) => `<span>${LOAD_NAMES[k].replace(' day', '')}</span>${cell(k, 'kcal')}${cell(k, 'p')}${cell(k, 'c')}${cell(k, 'f')}`).join('')}</div>
+    <label class="goal-in" style="margin-top:10px"><span>Water (ml per kg of body weight)</span><input class="field" inputmode="numeric" data-action="fuelgoal" data-key="water" value="${g.water}"></label>
     <button class="btn full" data-action="fuelgoalsave" style="margin-top:10px">Save targets</button>
-    <p class="tiny" style="margin-top:8px">Hard days: Speed + Strength, Speed Endurance, Hills, races. Moderate: Speed Volume, Sleds + Starts, Gym. Light: Aerobic + Isometrics, Recovery. Water adds 500 ml per hour of training. Getting very lean is safest slowly: if energy, sleep, mood or times drop for more than a week, raise the floor and speak to a sports dietitian.</p></details>`;
+    <p class="tiny" style="margin-top:8px">Track days: Speed + Strength, Speed Endurance, Speed Volume, Sleds + Starts, Hills, races. Gym day: Aerobic + Isometrics and gym-only days. Rest: Sunday and recovery days. Water adds 500 ml per hour of training and uses your latest weigh-in. Your plan’s red lines: protein under target 3 days running, losing more than 0.6 kg a week, gym lifts dropping more than 10%.</p></details>`;
 }
 // Compact card for the Today screen
 function fuelSummary(d) {
@@ -397,6 +471,7 @@ function fuelTrendCard(n) {
 function fuelInput(a, el) {
   if (a === 'fueltext') { FUEL_UI.text = el.value; const pv = document.getElementById('fuel-preview'); if (pv) pv.innerHTML = previewHtml(); }
   else if (a === 'fueltime') FUEL_UI.time = el.value;
+  else if (a === 'fuelkg') FUEL_UI.kg = el.value;
 }
 function fuelClick(a, el) {
   const d = FUEL_UI.date || today();
@@ -423,11 +498,22 @@ function fuelClick(a, el) {
   } else if (a === 'fueldel') {
     const l = foodLogs().find((x) => x.id === el.dataset.value);
     if (l && confirm(`Delete “${l.text}”?`)) saveFood([{ ...l, deleted: true, updated: new Date().toISOString() }], 'Meal deleted');
+  } else if (a === 'fuelplan') {
+    FUEL_UI.text = el.dataset.value; if (d === today()) FUEL_UI.time = nowHM(); render();
+  } else if (a === 'fuelsupp') {
+    const id = el.dataset.value, had = foodLogs(d).find((l) => l.kind === 'supp' && l.supp === id), at = new Date().toISOString();
+    if (had) saveFood([{ ...had, deleted: true, updated: at }], 'Unticked');
+    else saveFood([{ id: newId(), at, updated: at, date: d, time: d === today() ? nowHM() : '08:00', kind: 'supp', supp: id }], (SUPPS.find((x) => x.id === id) || {}).name + ' ✓');
+  } else if (a === 'fuelweigh') {
+    const kg = parseFloat(String(FUEL_UI.kg || '').replace(',', '.'));
+    if (isNaN(kg) || kg < 40 || kg > 200) { toast('Type your weight in kg, e.g. 82.4'); return; }
+    const at = new Date().toISOString(); FUEL_UI.kg = '';
+    saveFood([{ id: newId(), at, updated: at, date: d, time: d === today() ? nowHM() : '07:00', kind: 'weight', kg: Math.round(kg * 10) / 10 }], 'Weight logged');
   } else if (a === 'fuelgoalsave') {
-    const g = goals();
+    const g = goals(); delete g.weight;
     document.querySelectorAll('[data-action="fuelgoal"]').forEach((inp) => {
       const v = parseFloat(String(inp.value).replace(',', '.')); if (isNaN(v) || v <= 0) return;
-      const [k1, k2] = inp.dataset.key.split('.'); if (k2) g.carbs[k2] = v; else g[k1] = v;
+      const k = inp.dataset.key.split('.'); if (k.length === 3) g.days[k[1]][k[2]] = v; else g[k[0]] = v;
     });
     g.updated = new Date().toISOString();
     const F = foodState(); F.data.goals = g; F.dirty = true; persistFood(); FUEL_UI.goalsOpen = false;

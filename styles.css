@@ -389,3 +389,6 @@ svg.chart path[stroke-width] { filter: drop-shadow(0 0 3px rgba(54, 226, 255, 0.
   .deck { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.mini b, .macro-top span:last-child { text-transform: none; }
+.readout span:last-child { white-space: nowrap; }
+.readout span:first-child { min-width: 0; }

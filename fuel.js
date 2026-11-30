@@ -376,7 +376,7 @@ function goalsCard() {
 function fuelSummary(d) {
   const g = dayGoals(d), tot = dayTotals(d);
   if (!tot.meals && !tot.water) return `<button class="cta" data-action="tab" data-tab="fuel"><div><b>Fuel</b><span>Log what you eat and drink today · ${LOAD_NAMES[g.level].toLowerCase()}</span></div><div class="arrow">→</div></button>`;
-  const mini = (label, v, goal, u) => `<div class="mini"><span>${label}</span><div class="mbar"><i style="width:${Math.min(100, (v / goal) * 100).toFixed(0)}%" class="${v >= goal ? 'hit' : ''}"></i></div><b>${Math.round(v)}${u}</b></div>`;
+  const mini = (label, v, goal, u) => `<div class="mini"><span>${label}</span><div class="mbar"><i style="width:${Math.min(100, (v / goal) * 100).toFixed(0)}%" class="${v >= goal ? 'hit' : ''}"></i></div><b>${u === 'L' ? r1(v) : Math.round(v)}${u}</b></div>`;
   const e = energyAt(d, Math.min(23, hOf(nowHM()) + 2));
   return `<div class="card" data-action="tab" data-tab="fuel" style="cursor:pointer"><h3>Fuel · ${LOAD_NAMES[g.level]}</h3>
     ${mini('Calories', tot.kcal, g.kcal, '')}${mini('Protein', tot.p, g.p, 'g')}${mini('Carbs', tot.c, g.c, 'g')}${mini('Water', tot.water / 1000, g.water / 1000, 'L')}

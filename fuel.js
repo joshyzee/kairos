@@ -389,14 +389,14 @@ function gaugeDeck(tot, g, reached) {
 function suppCard(d) {
   const taken = (id, day) => foodLogs(day).some((l) => l.kind === 'supp' && l.supp === id);
   const ironYesterday = taken('iron', addDays(d, -1));
-  return `<div class="card"><h3>Supplements</h3><div class="supp-row">${SUPPS.map((x) => {
+  return `<div class="card t3">${ph('SUP.03', 'Supplements')}<div class="supp-row">${SUPPS.map((x) => {
     const on = taken(x.id, d), skip = x.id === 'iron' && ironYesterday && !on;
     return `<button class="supp ${on ? 'on' : ''} ${skip ? 'skip' : ''}" data-action="fuelsupp" data-value="${x.id}"><span class="supp-dot"></span><b>${x.name}</b><small>${on ? 'Taken' : skip ? 'Off day' : x.dose.split(' · ')[0]}</small></button>`;
   }).join('')}</div><p class="tiny" style="margin-top:8px">Iron on alternate days, in the morning, fasted, with orange juice. Never with dairy or within an hour of tea or coffee.</p></div>`;
 }
 function weightCard() {
   const w = weightTrend(), last = latestWeight();
-  return `<div class="card"><h3>Body weight</h3><div class="weigh"><div class="weigh-v">${last ? last.toFixed(1) : '--.-'}<small> kg</small></div>
+  return `<div class="card t3">${ph('MASS.07', 'Body weight', 'Phase Two')}<div class="weigh"><div class="weigh-v">${last ? last.toFixed(1) : '--.-'}<small> kg</small></div>
     <div class="weigh-meta">${w.change != null ? `<span class="${w.change < -0.6 ? 'bad' : 'ok'}">${w.change > 0 ? '+' : ''}${w.change.toFixed(2)} kg</span> vs last week` : 'Weigh in once or twice a week, same time, after waking.'}<br><span class="tiny">Plan: 81 kg in Dec, 79–80 kg by Feb. Lose under 0.6 kg a week.</span></div></div>
     <div class="fuel-row"><input class="field" inputmode="decimal" placeholder="82.4" data-action="fuelkg" value="${esc(FUEL_UI.kg || '')}" style="width:110px"><button class="btn" data-action="fuelweigh" style="flex:1">Log weight</button></div></div>`;
 }
@@ -412,19 +412,19 @@ function viewFuel() {
   for (const tip of fuelTips(d)) html += `<div class="card flag info"><div class="bar"></div><div><span class="small">${esc(tip)}</span></div></div>`;
   const loggedTexts = new Set(foodLogs(d).filter((l) => l.kind === 'meal').map((l) => norm(l.text)));
   const planChips = PLAN_MEALS.filter((m) => !m.only || m.only === g.level).map((m) => `<button class="plan-chip ${loggedTexts.has(norm(m.text)) ? 'done' : ''}" data-action="fuelplan" data-value="${esc(m.text)}"><b>${m.t}</b> ${m.n}</button>`).join('');
-  html += `<div class="card"><h3>Log what you ate</h3>
+  html += `<div class="card t1">${ph('INP.00', 'Log what you ate')}
     <div class="tiny" style="margin-bottom:6px">From your plan, tap to fill in (edit if it was different):</div><div class="chips plan-chips" style="margin-bottom:10px">${planChips}</div>
     <textarea data-action="fueltext" placeholder="e.g. 55 g oats cooked in 350 ml low-fat milk, banana, 10 g peanut butter" style="min-height:72px">${esc(FUEL_UI.text)}</textarea>
     <div id="fuel-preview" class="fuel-preview">${previewHtml()}</div>
     <div class="fuel-row"><label class="tiny">Time</label><input type="time" class="field" data-action="fueltime" value="${esc(isToday ? FUEL_UI.time : '12:00')}" style="width:120px"><button class="btn primary" data-action="fueladd" style="flex:1">Log it</button></div>
     ${recentChips()}</div>`;
-  html += `<div class="card"><h3>Macros</h3>${macroBars(tot, g, reached)}${tot.pending ? `<p class="tiny" style="margin-top:6px">${tot.pending} item${tot.pending > 1 ? 's' : ''} waiting for Claude’s estimate overnight, not counted yet.</p>` : ''}${progressChart(d, g)}</div>`;
-  html += `<div class="card"><h3>Water · ${fmtL(tot.water)} of ${fmtL(g.water)}</h3>
+  html += `<div class="card t2">${ph('FUEL.01', 'Macros', LOAD_NAMES[g.level])}${macroBars(tot, g, reached)}${tot.pending ? `<p class="tiny" style="margin-top:6px">${tot.pending} item${tot.pending > 1 ? 's' : ''} waiting for Claude’s estimate overnight, not counted yet.</p>` : ''}${progressChart(d, g)}</div>`;
+  html += `<div class="card t1">${ph('H2O.02', 'Water', fmtL(tot.water) + ' / ' + fmtL(g.water), tot.water >= g.water ? 'good' : '')}
     <div class="chips" style="margin-bottom:8px">${[250, 500, 750].map((ml) => `<button data-action="fuelwater" data-value="${ml}">+${ml} ml</button>`).join('')}<button data-action="fuelwaterundo">Undo</button></div>${waterChart(d, g)}</div>`;
   html += suppCard(d);
-  html += `<div class="card"><h3>Energy forecast</h3>${energyChart(d)}<p class="tiny" style="margin-top:6px">${isToday ? 'Solid = so far, dashed = prediction. ' : ''}Built from your readiness, body clock, meals, gaps without food, your session and water${energyBias() ? `, adjusted by ${energyBias() > 0 ? '+' : ''}${r1(energyBias())} to match how you’ve actually rated your energy` : ''}. Log meals to keep it honest.</p></div>`;
+  html += `<div class="card t4">${ph('NRG.04', 'Energy forecast', 'Model')}${energyChart(d)}<p class="tiny" style="margin-top:6px">${isToday ? 'Solid = so far, dashed = prediction. ' : ''}Built from your readiness, body clock, meals, gaps without food, your session and water${energyBias() ? `, adjusted by ${energyBias() > 0 ? '+' : ''}${r1(energyBias())} to match how you’ve actually rated your energy` : ''}. Log meals to keep it honest.</p></div>`;
   const meals = foodLogs(d).filter((l) => l.kind === 'meal').sort((a, b) => a.time.localeCompare(b.time));
-  html += `<div class="card"><h3>${isToday ? 'Today’s' : 'That day’s'} meals</h3>${meals.length ? meals.map((l) => { const n = mealNutr(l), pend = (l.items || []).filter(isPending).length; return `<div class="meal"><div class="meal-t">${esc(l.time)}</div><div class="meal-x"><div>${esc(l.text)}</div><div class="tiny">${Math.round(n.kcal)} kcal · P ${Math.round(n.p)} · C ${Math.round(n.c)} · F ${Math.round(n.f)}${pend ? ` · ${pend} to estimate` : ''}</div></div><button class="bm-x" data-action="fueldel" data-value="${l.id}" aria-label="Delete meal">×</button></div>`; }).join('') : '<p class="small muted">Nothing logged yet.</p>'}</div>`;
+  html += `<div class="card t2">${ph('LOG.05', isToday ? 'Today’s meals' : 'That day’s meals', meals.length + ' logged')}${meals.length ? meals.map((l) => { const n = mealNutr(l), pend = (l.items || []).filter(isPending).length; return `<div class="meal"><div class="meal-t">${esc(l.time)}</div><div class="meal-x"><div>${esc(l.text)}</div><div class="tiny">${Math.round(n.kcal)} kcal · P ${Math.round(n.p)} · C ${Math.round(n.c)} · F ${Math.round(n.f)}${pend ? ` · ${pend} to estimate` : ''}</div></div><button class="bm-x" data-action="fueldel" data-value="${l.id}" aria-label="Delete meal">×</button></div>`; }).join('') : '<p class="small muted">Nothing logged yet.</p>'}</div>`;
   html += microCard(tot, d);
   html += weightCard();
   html += goalsCard();
@@ -452,7 +452,7 @@ function fuelSummary(d) {
   if (!tot.meals && !tot.water) return `<button class="cta" data-action="tab" data-tab="fuel"><div><b>Fuel</b><span>Log what you eat and drink today · ${LOAD_NAMES[g.level].toLowerCase()}</span></div><div class="arrow">→</div></button>`;
   const mini = (label, v, goal, u) => `<div class="mini"><span>${label}</span><div class="mbar"><i style="width:${Math.min(100, (v / goal) * 100).toFixed(0)}%" class="${v >= goal ? 'hit' : ''}"></i></div><b>${u === 'L' ? r1(v) : Math.round(v)}${u}</b></div>`;
   const e = energyAt(d, Math.min(23, hOf(nowHM()) + 2));
-  return `<div class="card" data-action="tab" data-tab="fuel" style="cursor:pointer"><h3>Fuel · ${LOAD_NAMES[g.level]}</h3>
+  return `<div class="card t2" data-action="tab" data-tab="fuel" style="cursor:pointer">${ph('FUEL.03', 'Fuel', LOAD_NAMES[g.level])}
     ${mini('Calories', tot.kcal, g.kcal, '')}${mini('Protein', tot.p, g.p, 'g')}${mini('Carbs', tot.c, g.c, 'g')}${mini('Water', tot.water / 1000, g.water / 1000, 'L')}
     <p class="tiny" style="margin-top:6px">Energy in 2 hours: about ${r1(e)}/5. Tap for details.</p></div>`;
 }

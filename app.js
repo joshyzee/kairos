@@ -574,10 +574,10 @@ function viewToday() {
   const t = today(), d = day(t), y = addDays(t, -1), yd = day(y);
   const b = brief();
   const parts = [];
-  const alerts = allFlags().filter((f) => f.level !== 'info').length;
-  parts.push(`<div class="top"><div><div class="eyebrow"><span class="status-dot ${alerts ? 'amber' : ''}"></span>${alerts ? `${alerts} alert${alerts > 1 ? 's' : ''} on board` : 'All systems nominal'}</div><h1>${greeting()}, ${CFG.name}</h1><div class="sub">${fmtDay(t, { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
-    <div class="streak"><b>${streak()}</b><span>day streak</span></div></div>`);
-  parts.push(statusDeck(t));
+  const flags = allFlags(), alerts = flags.filter((f) => f.level !== 'info').length;
+  const now = new Date();
+  parts.push(`<div class="top hero"><div><div class="eyebrow"><span class="status-dot ${alerts ? 'amber' : ''}"></span>Kairos OS · Overview</div><h1>${greeting()}, <span class="hl">${CFG.name}</span>.</h1><div class="hero-sub">${alerts ? `All systems running. ${alerts} item${alerts > 1 ? 's' : ''} flagged for your attention.` : 'All systems nominal.'}</div></div>
+    <div class="clock"><b data-clock>${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}</b><span>${fmtDay(t, { weekday: 'short', day: '2-digit', month: 'short' })} · SAST</span></div></div>`);
 
   // What's due
   const isWeekend = dow(t) === 0 || (dow(t) === 6 && hour() >= 17) || (dow(t) === 1 && hour() < 12);
@@ -593,26 +593,28 @@ function viewToday() {
     <button class="pill-done ${day(eveningDay()).evening ? 'ok' : ''}" data-action="open" data-type="evening" data-date="${eveningDay()}"><span class="dot"></span>Evening${eveningDay() !== t ? ' (last night)' : ''}</button>
   </div>`);
 
-  parts.push(readinessCard(t));
+  // Care flags stay full cards so the helplines are never buried in a log.
+  for (const f of flags.filter((x) => x.level === 'care')) parts.push(`<div class="card flag care"><div class="bar"></div><div><b>${esc(f.title)}</b><span class="small muted">${f.html ? f.text : esc(f.text)}</span></div></div>`);
+  parts.push(coreRing(t));
+  parts.push(statusDeck(t));
+  parts.push(schedulePanel(t));
+  parts.push(briefingLog(flags.filter((x) => x.level !== 'care'), b.note));
   parts.push(fuelSummary(t));
-  if (b.note) parts.push(`<div class="card"><p>${esc(b.note)}</p></div>`);
 
-  for (const f of allFlags()) parts.push(`<div class="card flag ${f.level}"><div class="bar"></div><div><b>${esc(f.title)}</b><span class="small muted">${f.html ? f.text : esc(f.text)}</span></div></div>`);
-
-  parts.push(`<div class="card"><h3>Your verse for this season</h3><div class="verse">“${esc(b.verse.text)}”</div><div class="verse-ref">${esc(b.verse.ref)}</div>${b.verse.why ? `<div class="verse-why">${esc(b.verse.why)}</div>` : ''}</div>`);
+  parts.push(`<div class="card t4">${ph('SPR.05', 'Verse for this season')}<div class="verse">“${esc(b.verse.text)}”</div><div class="verse-ref">${esc(b.verse.ref)}</div>${b.verse.why ? `<div class="verse-why">${esc(b.verse.why)}</div>` : ''}</div>`);
 
   const f = b.fact;
-  parts.push(`<div class="card interrupt"><div class="kicker">${f.type === 'quote' ? 'Quote of the day' : 'Did you know?'}</div><p>${esc(f.text)}</p>${f.source ? `<div class="tiny" style="margin-top:6px">— ${esc(f.source)}</div>` : ''}</div>`);
+  parts.push(`<div class="card t2">${ph('INT.06', f.type === 'quote' ? 'Quote of the day' : 'Did you know?')}<p>${esc(f.text)}</p>${f.source ? `<div class="tiny" style="margin-top:6px">— ${esc(f.source)}</div>` : ''}</div>`);
 
   if (b.myth) {
     const m = b.myth;
     const paras = String(m.text).split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join('');
-    parts.push(`<details class="card myth"><summary><h3>Myth of the week</h3><div class="myth-title">${esc(m.title)}</div><div class="tiny">${esc(m.tradition || 'Greek and Roman myth')}${m.source ? ` · ${esc(m.source)}` : ''} · tap to read</div></summary>
+    parts.push(`<details class="card myth t3"><summary>${ph('ARC.07', 'Myth of the week', 'Tap to read')}<div class="myth-title">${esc(m.title)}</div><div class="tiny">${esc(m.tradition || 'Greek and Roman myth')}${m.source ? ` · ${esc(m.source)}` : ''} · tap to read</div></summary>
       <div class="myth-body">${paras}${m.lesson ? `<p class="myth-lesson">${esc(m.lesson)}</p>` : ''}${m.reflect ? `<p class="myth-reflect"><b>Take into your week:</b> ${esc(m.reflect)}</p>` : ''}</div></details>`);
   }
   if (b.qow && b.qow.text) {
     const answered = (S.data.weeks[weekKey(t)] || {}).qowAnswer;
-    parts.push(`<div class="card"><h3>Question of the week</h3><div class="verse" style="font-size:18px">${esc(b.qow.text)}</div><div class="tiny" style="margin-top:8px">${answered ? 'You answered this in your Sunday review.' : 'Sit with it. You’ll answer it in your Sunday review.'}</div></div>`);
+    parts.push(`<div class="card t4">${ph('QOW.08', 'Question of the week', answered ? 'Answered' : 'Open', answered ? 'good' : '')}<div class="verse" style="font-size:18px">${esc(b.qow.text)}</div><div class="tiny" style="margin-top:8px">${answered ? 'You answered this in your Sunday review.' : 'Sit with it. You’ll answer it in your Sunday review.'}</div></div>`);
   }
 
   // Training: today's (confirmed or planned) and, once tonight's check-in is in, tomorrow's.
@@ -625,20 +627,16 @@ function viewToday() {
     const si = p.type && sessionInfo(p.type);
     return `<div class="ev"><div class="when">${label}</div><div class="what">${what}${when}${si && si.plan && p.type !== 'Rest' ? `<div class="tiny">${esc(si.plan)}</div>` : ''}</div><span class="tag training">${tag}</span></div>`;
   };
-  if (tp || tmr) parts.push(`<div class="card"><h3>Training</h3>${tline('Today', tp)}${tline('Tomorrow', tmr)}</div>`);
+  void tline; void tmr; void tp; // training now lives in the schedule panel and the core ring
 
-  // Today + next up
-  const todays = eventsOn(t);
-  if (todays.length) {
-    parts.push(`<div class="card"><h3>Today</h3>${todays.map((e) => evRow(e, true)).join('')}</div>`);
-  }
   const next = upcoming(21).filter((e) => e.start.slice(0, 10) > t).slice(0, 6);
-  if (next.length) parts.push(`<div class="card"><h3>Coming up</h3>${next.map((e) => evRow(e, false)).join('')}</div>`);
+  if (next.length) parts.push(`<div class="card t1">${ph('CAL.03', 'Coming up', next.length + ' events')}${next.map((e) => evRow(e, false)).join('')}</div>`);
 
   if (S.growth && S.growth.score != null) {
-    parts.push(`<div class="card"><h3>Growth · ${esc(S.growth.monthLabel || S.growth.month)}</h3><div class="score"><div class="num">${S.growth.score}</div><div class="small muted">${esc(S.growth.summary || '')}</div></div>${S.growth.nudge ? `<p class="small" style="margin-top:10px">${esc(S.growth.nudge)}</p>` : ''}</div>`);
+    parts.push(`<div class="card t2">${ph('GRW.09', 'Growth · ' + esc(S.growth.monthLabel || S.growth.month))}<div class="score"><div class="num">${S.growth.score}</div><div class="small muted">${esc(S.growth.summary || '')}</div></div>${S.growth.nudge ? `<p class="small" style="margin-top:10px">${esc(S.growth.nudge)}</p>` : ''}</div>`);
   }
   if (S.dirty) parts.push(`<p class="tiny">Some check-ins are saved on this device and will sync when you’re online.</p>`);
+  parts.push(sysBar());
   return parts.join('');
 }
 // Telemetry strip at the top of Today: the numbers that matter at a glance.
@@ -647,13 +645,12 @@ function statusDeck(t) {
   const tile = (k, v, sub, tone = '', tab = '') => `<div class="tile ${tone}"${tab ? ` data-action="tab" data-tab="${tab}"` : ''}><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
   const sleep = totalSleep(t);
   const pct = (a, b) => Math.min(100, Math.round((a / b) * 100));
+  const a = acwr(), last = (lastN('mood', 1)[0]);
+  void r; void m; void g; void tot; void sleep; void pct;
   return `<div class="deck">
-    ${tile('Readiness', r ? r.score : '--', r ? r.band.name : 'Awaiting check-in', r ? (r.score >= 65 ? 'good' : r.score >= 50 ? 'amber' : 'bad') : '')}
-    ${tile('Sleep', sleep != null ? r1(sleep) + '<small>h</small>' : '--', m && m.bedtime ? 'Lights out ' + esc(m.bedtime) : 'Not logged', sleep != null ? (sleep >= 7.5 ? 'good' : sleep >= 6.5 ? '' : 'amber') : '')}
     ${tile('Session', p && p.type ? (p.type === 'Rest' ? 'Rest' : esc(p.time && /^\d\d:\d\d$/.test(p.time) ? p.time : '--:--')) : '--', p && p.type && p.type !== 'Rest' ? esc(p.type) : 'Recover well')}
-    ${tile('Protein', Math.round(tot.p) + '<small>g</small>', `${pct(tot.p, g.p)}% of ${g.p} g`, tot.p >= g.p ? 'good' : '', 'fuel')}
-    ${tile('Fuel', Math.round(tot.kcal), `${pct(tot.kcal, g.kcal)}% of ${g.kcal} kcal`, '', 'fuel')}
-    ${tile('Water', r1(tot.water / 1000) + '<small>L</small>', `${pct(tot.water, g.water)}% of ${r1(g.water / 1000)} L`, tot.water >= g.water ? 'good' : '', 'fuel')}
+    ${tile('Load ratio', a == null ? '--' : r1(a), a == null ? 'Needs 3 weeks' : a > 1.5 ? 'Injury zone' : a > 1.3 ? 'Climbing fast' : a < 0.8 ? 'Detraining' : 'Sweet spot', a == null ? '' : a > 1.5 ? 'bad' : a > 1.3 ? 'amber' : 'good')}
+    ${tile('Mood', last != null ? last + '<small>/5</small>' : '--', last != null ? ['', 'Low', 'Down', 'Okay', 'Good', 'Great'][last] + ' · last log' : 'No log yet', last == null ? '' : last >= 4 ? 'good' : last <= 2 ? 'amber' : '')}
   </div>`;
 }
 function cta(type, date, title, sub) {
@@ -1160,6 +1157,7 @@ function viewSettings() {
   return `<div class="top"><div><div class="eyebrow">Systems</div><h1>Settings</h1><div class="sub">Data: github.com/${CFG.owner}/${CFG.repo} (private)</div></div></div>
   <div class="card"><h3>Reminders</h3><p class="small muted" style="margin-bottom:12px">06:30 and 21:30, plus a nudge if you miss one. On iPhone this works once Kairos is on your Home Screen.</p>
     <button class="btn full" data-action="push">${push ? 'Reminders on · tap to refresh' : 'Turn on reminders'}</button></div>
+  <div class="card"><h3>Display palette</h3><div class="pal-row">${PALETTES.map(([id, name]) => `<button class="pal ${(LS.get('pal', 'kairos')) === id ? 'on' : ''}" data-action="pal" data-value="${id}" data-pal-swatch="${id}"><span class="sw"><i></i><i></i><i></i><i></i></span>${name}</button>`).join('')}</div><p class="tiny" style="margin-top:8px">Saved on this device.</p></div>
   <div class="card"><h3>This device</h3>
     <input class="field" data-action="device" value="${esc(LS.get('device', guessDevice()))}" style="margin-bottom:10px">
     <button class="btn full" data-action="sync" style="margin-bottom:8px">Sync now</button>
@@ -1235,6 +1233,7 @@ document.addEventListener('click', async (ev) => {
     d.txt = ''; render();
   } else if (a === 'tdel') { f.values.training.times.splice(Number(el.dataset.i), 1); render(); }
   else if (a.startsWith('fuel')) fuelClick(a, el);
+  else if (a === 'pal') { LS.set('pal', el.dataset.value); document.documentElement.dataset.pal = el.dataset.value; render(); }
   else if (a === 'unlock') unlock();
   else if (a === 'push') enablePush().catch((e) => toast('Couldn’t turn on reminders: ' + e.message));
   else if (a === 'sync') { toast('Syncing…'); try { await loadAll(); render(); toast('Up to date'); } catch { toast('Couldn’t reach GitHub'); } }
@@ -1279,6 +1278,8 @@ async function unlock() {
 window.addEventListener('online', () => { if (S.token) loadAll().then(render).catch(() => {}); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.token && !S.form) loadAll().then(render).catch(() => {}); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+document.documentElement.dataset.pal = LS.get('pal', 'kairos');
+setInterval(tickHud, 1000); tickHud();
 render();
 if (S.token) {
   loadAll().then(() => {

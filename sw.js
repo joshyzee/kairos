@@ -1,6 +1,6 @@
 // Kairos service worker: offline app shell + reminder notifications.
-const CACHE = 'kairos-v16';
-const SHELL = ['./', 'index.html', 'styles.css?v=16', 'foods.js?v=16', 'fuel.js?v=16', 'hud.js?v=16', 'app.js?v=16', 'body.js?v=5', 'vendor/three.module.min.js', 'vendor/OrbitControls.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'kairos-v17';
+const SHELL = ['./', 'index.html', 'styles.css?v=17', 'foods.js?v=17', 'fuel.js?v=17', 'hud.js?v=17', 'app.js?v=17', 'body.js?v=5', 'vendor/three.module.min.js', 'vendor/OrbitControls.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

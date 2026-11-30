@@ -645,7 +645,7 @@ function statusDeck(t) {
   const tile = (k, v, sub, tone = '', tab = '') => `<div class="tile ${tone}"${tab ? ` data-action="tab" data-tab="${tab}"` : ''}><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
   const sleep = totalSleep(t);
   const pct = (a, b) => Math.min(100, Math.round((a / b) * 100));
-  const a = acwr(), last = (lastN('mood', 1)[0]);
+  const a = acwr(), last = lastN('mood', 7)[0];
   void r; void m; void g; void tot; void sleep; void pct;
   return `<div class="deck">
     ${tile('Session', p && p.type ? (p.type === 'Rest' ? 'Rest' : esc(p.time && /^\d\d:\d\d$/.test(p.time) ? p.time : '--:--')) : '--', p && p.type && p.type !== 'Rest' ? esc(p.type) : 'Recover well')}

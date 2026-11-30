@@ -45,9 +45,28 @@ function bedLabelFromTime(d) { // the half-hour slot at or after a clock time
   return BEDTIMES.find((b) => bedMinOf(b) >= min) || '02:30+';
 }
 const NAPS = ['None', '20 min', '30 min', '45 min', '1h', '1h30', '2h+'];
-// Training plan: asked in the evening for tomorrow, confirmed the next morning.
-const SESSIONS = ['Rest', 'Speed', 'Speed endurance', 'Tempo', 'Race', 'Gym', 'Technogym cardio', 'Recovery', 'Other'];
-const TRAIN_TIMES = ['05:30', '06:00', '06:30', '07:00', '12:00', '14:00', '15:00', '15:30', '16:00', '16:30', '17:00', '17:30', '18:00', 'Not sure yet'];
+// Josh's weekly sessions (Tuks sprints, preseason). day = 0 Sunday … 6 Saturday.
+// load: carb level for Fuel (high / medium / light / rest). dist: default distance for logging times.
+const SESSION_LIB = {
+  'Speed + Strength': { day: 1, cat: 'Speed and strength', rpe: 8, min: 120, dist: 60, load: 'high', hard: true, plan: '6 × 60 m with 6 min rest · Gym: dynamic deadlifts, step-ups · Lunges 400 m forward, 50 m backward · High knees 400 m, 50 m backward' },
+  'Speed Endurance': { day: 2, cat: 'Speed endurance', rpe: 9, min: 90, dist: 200, load: 'high', hard: true, plan: '2 sets × 10 × 200 m, chasing 40 s' },
+  'Speed Volume': { day: 3, cat: 'Speed', rpe: 8, min: 75, dist: 60, load: 'medium', hard: true, plan: '4 sets × 3 × 60 m' },
+  'Aerobic + Isometrics': { day: 4, cat: 'Aerobic and isometric', rpe: 6, min: 75, dist: null, load: 'light', hard: false, plan: '4 × 4 min/km runs · Isometric high-knee holds, 1 min each leg × 5 · Split-lunge holds, both heels raised, 60 s × 5' },
+  'Sleds + Starts': { day: 5, cat: 'Acceleration', rpe: 7, min: 75, dist: 30, load: 'medium', hard: true, plan: 'Sled pushes × 5 · Block starts × 5' },
+  'Hills': { day: 6, cat: 'Power endurance', rpe: 9, min: 75, dist: 40, load: 'high', hard: true, plan: 'Hills 40-30-20 m × 3 sets' },
+  'Race': { cat: 'Competition', rpe: 10, min: 60, dist: 200, load: 'high', hard: true, plan: 'Race day' },
+  'Gym': { cat: 'Strength', rpe: 7, min: 60, dist: null, load: 'medium', hard: false, plan: 'Gym session' },
+  'Recovery': { cat: 'Recovery', rpe: 3, min: 40, dist: null, load: 'light', hard: false, plan: 'Easy movement, mobility, stretching' },
+  'Rest': { day: 0, cat: 'Rest', rpe: 0, min: 0, dist: null, load: 'rest', hard: false, plan: 'Rest day' },
+  'Other': { cat: 'Other', rpe: 6, min: 60, dist: null, load: 'medium', hard: false, plan: '' },
+};
+// Older entries used these names; keep them readable.
+const LEGACY_SESSIONS = { 'Speed': 'Speed Volume', 'Speed endurance': 'Speed Endurance', 'Tempo': 'Aerobic + Isometrics', 'Technogym cardio': 'Recovery' };
+const SESSIONS = Object.keys(SESSION_LIB);
+const sessionInfo = (t) => SESSION_LIB[t] || SESSION_LIB[LEGACY_SESSIONS[t]] || null;
+const usualSession = (d) => SESSIONS.find((s) => SESSION_LIB[s].day === dow(d)) || null;
+const TIMES_FOR = new Set(['Speed + Strength', 'Speed Endurance', 'Speed Volume', 'Sleds + Starts', 'Hills', 'Race', 'Other', 'Speed', 'Speed endurance', 'Tempo']);
+const TRAIN_TIMES = ['Not sure yet'];
 // A calendar event on that day that looks like training (Tuks athletics, gym, track).
 function trainingEvent(d) { return (typeof S !== 'undefined' && S.events ? eventsOn(d) : []).find((e) => !e.allDay && (e.kind === 'training' || /train|practi[cs]e|athlet|track|sprint|gym/i.test(e.title))); }
 // What's planned for a day: the morning confirmation wins, then the evening-before plan, then the calendar.
@@ -55,10 +74,72 @@ function planFor(d) {
   const m = day(d).morning, e = day(addDays(d, -1)).evening, ev = trainingEvent(d);
   if (m && m.trainType) return { type: m.trainType, time: m.trainTime, confirmed: true };
   if (e && e.planType) return { type: e.planType, time: e.planTime, confirmed: false };
-  if (ev) return { type: null, time: ev.start.slice(11, 16), confirmed: false, cal: ev.title };
+  const u = usualSession(d);
+  if (ev) return { type: u, time: ev.start.slice(11, 16), confirmed: false, cal: ev.title, usual: !!u };
+  if (u) return { type: u, time: null, confirmed: false, usual: true };
   return null;
 }
-const timeOpts = (t) => (t && !TRAIN_TIMES.includes(t) ? [...TRAIN_TIMES.slice(0, -1), t, 'Not sure yet'].sort((a, b) => (a === 'Not sure yet') - (b === 'Not sure yet') || a.localeCompare(b)) : TRAIN_TIMES);
+// A real time picker (iPhone shows its wheel) plus a "Not sure yet" chip.
+function timePicker(field) {
+  const v = S.form.values[field], pre = S.form.pre.has(field), unsure = v === 'Not sure yet';
+  return `<div class="time-pick"><input type="time" step="300" class="field${pre && !unsure ? ' pre' : ''}" data-action="timepick" data-field="${field}" value="${!unsure && v ? esc(v) : ''}">
+    <div class="chips"><button data-action="pick" data-field="${field}" data-value="Not sure yet" class="${unsure ? 'on' : ''}">Not sure yet</button></div></div>`;
+}
+function sessionNote(t) {
+  const s = sessionInfo(t);
+  return s && s.plan && t !== 'Rest' ? `<div class="session-note"><b>${esc(s.cat)}</b> · ${esc(s.plan)}</div>` : '';
+}
+
+/* ---------- readiness (0–100), from the morning check-in ---------- */
+// Sleep 35 · recovery 25 · load 15 · mind 15 · waking feel 10. A logging aid, not a medical score.
+function readiness(d) {
+  const m = day(d).morning;
+  if (!m) return null;
+  const y = addDays(d, -1), ye = day(y).evening || {};
+  const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
+  const parts = {};
+  const hrs = m.sleepHours != null ? m.sleepHours : 7;
+  parts.sleep = clamp((hrs - 5) / 3.5) * 25 + ((m.sleepQuality || 3) - 1) / 4 * 10 - (m.bedMin != null && m.bedMin > 420 ? 3 : 0);
+  const sore = ye.training && ye.training.soreness;
+  const pains = painLogs().filter((l) => l.date >= addDays(d, -3) && l.date <= d);
+  const worst = pains.length ? Math.max(...pains.map((l) => l.intensity)) : 0;
+  parts.recovery = (sore ? (5 - sore) / 4 : 0.6) * 12 + (1 - worst / 10) * 13;
+  let ratio = null;
+  { let a = 0, c = 0; for (let i = 1; i <= 28; i++) { const l = load(addDays(d, -i)); if (i <= 7) a += l; c += l; } if (c && sortedDays().length >= 21) ratio = (a / 7) / (c / 28); }
+  const yl = load(y);
+  parts.load = (ratio == null ? 12 : ratio <= 1.3 ? (ratio < 0.8 ? 13 : 15) : clamp(15 - (ratio - 1.3) * 30, 0, 15)) - (yl >= 800 ? 3 : 0);
+  const sa = [ye.stress, ye.anxiety].filter((x) => x != null);
+  parts.mind = (sa.length ? (5 - avg(sa)) / 4 : 0.6) * 10 + (ye.mood ? (ye.mood - 1) / 4 : 0.6) * 5;
+  parts.wake = { Drained: 2, Okay: 6, Ready: 10 }[m.wake] ?? 6;
+  for (const k in parts) parts[k] = Math.max(0, parts[k]);
+  const score = Math.round(Math.max(0, Math.min(100, Object.values(parts).reduce((a, b) => a + b, 0))));
+  const band = score >= 80 ? { name: 'Primed', color: '#2FB67C' } : score >= 65 ? { name: 'Good to go', color: '#8BD17C' } : score >= 50 ? { name: 'Train smart', color: '#F2C94C' } : { name: 'Recover', color: '#E5484D' };
+  return { score, parts, band, worst, pains };
+}
+function readinessAdvice(r, p) {
+  if (!r) return '';
+  const s = p && p.type ? sessionInfo(p.type) : null;
+  const hard = s && s.hard;
+  if (r.worst >= 7 && hard) return `You logged pain at ${r.worst}/10 in the last few days. Get it cleared by a physio before ${esc(p.type)}, or swap to Recovery.`;
+  if (r.score < 50 && hard) return `Low readiness for ${esc(p.type)}. Cut the volume by about a third or keep the quality but take longer rests. Tell your coach how you feel.`;
+  if (r.score < 50) return 'Your body is asking for recovery: easy movement, food, water, an early night.';
+  if (r.score < 65 && hard) return `Train, but listen to your body in ${esc(p.type)}. Stop the session if your times drop off sharply.`;
+  if (r.score >= 80 && hard) return `You’re primed. A good day to go after times in ${esc(p.type)}.`;
+  if (r.score >= 65 && hard) return `Good to go for ${esc(p.type)}. Warm up properly and keep the quality high.`;
+  return r.score >= 65 ? 'Good to go.' : 'Ease into the day: water, a proper breakfast, and take the first hour gently.';
+}
+function readinessCard(d) {
+  const r = readiness(d);
+  if (!r) return `<div class="card ready-card muted-card"><h3>Readiness</h3><p class="small muted">Do your morning check-in to see today’s readiness out of 100.</p></div>`;
+  const C = 2 * Math.PI * 34, off = C * (1 - r.score / 100);
+  const max = { sleep: 35, recovery: 25, load: 15, mind: 15, wake: 10 };
+  const names = { sleep: 'Sleep', recovery: 'Recovery', load: 'Training load', mind: 'Mind', wake: 'Waking up' };
+  return `<details class="card ready-card"><summary><div class="ready-row">
+      <svg viewBox="0 0 80 80" class="ring"><circle cx="40" cy="40" r="34" stroke="rgba(255,255,255,.08)" stroke-width="8" fill="none"/><circle cx="40" cy="40" r="34" stroke="${r.band.color}" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" transform="rotate(-90 40 40)"/><text x="40" y="46" text-anchor="middle" font-size="22" font-weight="700" fill="#fff">${r.score}</text></svg>
+      <div><h3 style="margin:0">Readiness · <span style="color:${r.band.color}">${r.band.name}</span></h3><p class="small" style="margin:4px 0 0">${readinessAdvice(r, planFor(d))}</p><div class="tiny">Tap for the breakdown</div></div></div></summary>
+    <div style="margin-top:10px">${Object.keys(max).map((k) => `<div class="ready-part"><span>${names[k]}</span><div class="mbar"><i style="width:${Math.round((r.parts[k] / max[k]) * 100)}%;background:${r.band.color}"></i></div><b>${Math.round(r.parts[k])}/${max[k]}</b></div>`).join('')}
+    <p class="tiny" style="margin-top:8px">Built from last night’s sleep, yesterday’s soreness, stress and mood, pain logged in the last 3 days and your training load. A guide, not a medical score.</p></div></details>`;
+}
 const napMinOf = (label) => ({ None: 0, '20 min': 20, '30 min': 30, '45 min': 45, '1h': 60, '1h30': 90, '2h+': 120 })[label] ?? null;
 // Total sleep for a day: the night before (morning check-in) plus that day's naps (evening check-in).
 function totalSleep(d) {
@@ -264,6 +345,8 @@ async function loadAll() {
   const jobs = [
     pull().catch((e) => console.warn(e)),
     pullPain().catch((e) => console.warn(e)),
+    pullFood().catch((e) => console.warn(e)),
+    getJson('food/estimates.json').then((v) => { if (v) { foodState().est = v; LS.set('foodEst', v); } }).catch(() => {}),
     getJson('calendar/events.json').then((v) => { if (v) { S.events = v; LS.set('events', v); } }).catch(() => {}),
     getJson('brief/latest.json').then((v) => { if (v) { S.brief = v; LS.set('brief', v); } }).catch(() => {}),
     getJson('growth/latest.json').then((v) => { if (v) { S.growth = v; LS.set('growth', v); } }).catch(() => {}),
@@ -442,11 +525,12 @@ const ICONS = {
   trends: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 3 8-8"/><path d="M15 7h5v5"/></svg>',
   body: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4" r="2"/><path d="M6 8.5l6 1 6-1"/><path d="M12 9.5v5.5"/><path d="M9 21l3-6 3 6"/></svg>',
   journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M9 9h6M9 13h4"/></svg>',
+  fuel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/></svg>',
   settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
 };
 function tabs() {
   const t = (id, label) => `<button class="${S.tab === id && !S.form ? 'on' : ''}" data-action="tab" data-tab="${id}">${ICONS[id]}${label}</button>`;
-  return `<nav class="tabs">${t('today', 'Today')}${t('trends', 'Trends')}${t('body', 'Body')}${t('journal', 'Journal')}${t('settings', 'Settings')}</nav>`;
+  return `<nav class="tabs">${t('today', 'Today')}${t('fuel', 'Fuel')}${t('trends', 'Trends')}${t('body', 'Body')}${t('journal', 'Journal')}${t('settings', 'Settings')}</nav>`;
 }
 function render() {
   if (!S.token) { app().innerHTML = viewSetup(); return; }
@@ -457,6 +541,7 @@ function render() {
   else if (S.tab === 'trends') body = viewTrends();
   else if (onBody) body = viewBody();
   else if (S.tab === 'journal') body = viewJournal();
+  else if (S.tab === 'fuel') body = viewFuel();
   else if (S.tab === 'settings') body = viewSettings();
   else body = viewToday();
   app().innerHTML = `<div class="wrap${onBody ? ' wrap-body' : ''}">${body}</div>${tabs()}`;
@@ -506,6 +591,8 @@ function viewToday() {
     <button class="pill-done ${day(eveningDay()).evening ? 'ok' : ''}" data-action="open" data-type="evening" data-date="${eveningDay()}"><span class="dot"></span>Evening${eveningDay() !== t ? ' (last night)' : ''}</button>
   </div>`);
 
+  parts.push(readinessCard(t));
+  parts.push(fuelSummary(t));
   if (b.note) parts.push(`<div class="card"><p>${esc(b.note)}</p></div>`);
 
   for (const f of allFlags()) parts.push(`<div class="card flag ${f.level}"><div class="bar"></div><div><b>${esc(f.title)}</b><span class="small muted">${f.html ? f.text : esc(f.text)}</span></div></div>`);
@@ -532,8 +619,9 @@ function viewToday() {
     if (!p) return '';
     const what = p.type ? (p.type === 'Rest' ? 'Rest day' : esc(p.type)) : esc(shortTitle(p.cal || 'Training'));
     const when = p.type !== 'Rest' && p.time && p.time !== 'Not sure yet' ? ` · ${esc(p.time)}` : (p.time === 'Not sure yet' ? ' · time not set' : '');
-    const tag = p.confirmed ? 'Confirmed' : p.cal && !p.type ? 'Calendar' : 'Planned';
-    return `<div class="ev"><div class="when">${label}</div><div class="what">${what}${when}</div><span class="tag event">${tag}</span></div>`;
+    const tag = p.confirmed ? 'Confirmed' : p.cal ? 'Calendar' : p.usual ? 'Usual' : 'Planned';
+    const si = p.type && sessionInfo(p.type);
+    return `<div class="ev"><div class="when">${label}</div><div class="what">${what}${when}${si && si.plan && p.type !== 'Rest' ? `<div class="tiny">${esc(si.plan)}</div>` : ''}</div><span class="tag training">${tag}</span></div>`;
   };
   if (tp || tmr) parts.push(`<div class="card"><h3>Training</h3>${tline('Today', tp)}${tline('Tomorrow', tmr)}</div>`);
 
@@ -608,14 +696,18 @@ function openForm(type, date) {
       if (p && p.type) { values.trainType = p.type; pre.add('trainType'); }
       if (p && p.time) { values.trainTime = p.time; pre.add('trainTime'); }
       if (p && p.cal) values._calHint = p.cal;
+      values._src = p ? (p.confirmed ? 'confirmed' : p.usual && !(day(addDays(date, -1)).evening || {}).planType ? 'usual' : 'plan') : null;
     }
     if (type === 'evening') {
       // Tomorrow's training: calendar time if there is one.
       const ev = trainingEvent(addDays(date, 1));
       if (ev) { values.planTime = ev.start.slice(11, 16); pre.add('planTime'); values._calHint = shortTitle(ev.title); }
+      const u = usualSession(addDays(date, 1));
+      if (u && !values.planType) { values.planType = u; pre.add('planType'); }
       // Today's session type: what was confirmed this morning.
       const m = day(date).morning;
-      if (m && m.trainType && !(values.training && values.training.type)) values.training = { ...(values.training || {}), type: m.trainType };
+      const todayType = (m && m.trainType) || usualSession(date);
+      if (todayType && !(values.training && values.training.type)) values.training = { ...(values.training || {}), type: todayType };
     }
     const h = healthFor(date);
     if (type === 'evening' && h && h.minutes) {
@@ -642,10 +734,10 @@ function viewForm() {
     html += q('Sleep quality', scale('sleepQuality', 5, ['Awful', '', 'Okay', '', 'Deep']));
     html += q('Waking up, I feel', choice('wake', ['Drained', 'Okay', 'Ready']));
     html += `<div class="section-title">Today’s training</div>`;
-    if (f.pre.has('trainType') || f.pre.has('trainTime')) html += `<p class="tiny" style="margin:-4px 0 8px">From last night’s plan${v._calHint ? ' and your calendar' : ''}. Tap only what’s changed.</p>`;
+    if (f.pre.has('trainType') || f.pre.has('trainTime')) html += `<p class="tiny" style="margin:-4px 0 8px">${v._src === 'usual' ? `Your usual ${fmtDay(f.date, { weekday: 'long' })} session` : 'From last night’s plan'}${v._calHint ? ' and your calendar' : ''}. Tap only what’s changed.</p>`;
     else if (v._calHint) html += `<p class="tiny" style="margin:-4px 0 8px">Your calendar has ${esc(shortTitle(v._calHint))}.</p>`;
-    html += q('Session', choice('trainType', SESSIONS));
-    if (v.trainType !== 'Rest') html += q('What time?', choice('trainTime', timeOpts(v.trainTime)));
+    html += q('Session', choice('trainType', SESSIONS)) + sessionNote(v.trainType);
+    if (v.trainType !== 'Rest') html += q('What time?', timePicker('trainTime'));
     html += questionsBlock('morning');
   }
 
@@ -664,16 +756,18 @@ function viewForm() {
       html += `<div class="ctx">From Apple Health: ${bits.join(' · ')}</div>`;
     }
     html += q('Session', `<div class="chips" data-group="training.type">${SESSIONS.map((o) => `<button data-action="train" data-key="type" data-value="${o}" class="${tr.type === o ? 'on' : ''}">${o}</button>`).join('')}</div>`);
+    html += sessionNote(tr.type);
     if (tr.type && tr.type !== 'Rest') {
       html += q('Minutes', `<div class="chips">${[30, 45, 60, 75, 90, 120].map((m) => `<button data-action="train" data-key="minutes" data-value="${m}" class="${tr.minutes === m ? 'on' : ''}">${m}</button>`).join('')}<input class="field" style="width:90px;padding:9px 12px" inputmode="numeric" placeholder="Other" data-action="trainmin" value="${tr.minutes && ![30, 45, 60, 75, 90, 120].includes(tr.minutes) ? tr.minutes : ''}"></div>`);
       html += q('How intense was it?', `<div class="scale" data-group="training.rpe">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button data-action="train" data-key="rpe" data-value="${n}" class="${tr.rpe === n ? 'on' : ''}" style="min-height:42px">${n}</button>`).join('')}</div><div class="tiny" style="margin-top:6px">1 = barely working · 7 = hard · 10 = everything you had</div>`);
-      if (['Speed', 'Speed endurance', 'Tempo', 'Race', 'Other'].includes(tr.type)) html += timesBlock(f, tr);
+      if (TIMES_FOR.has(tr.type)) html += timesBlock(f, tr);
     }
     html += q('Soreness', `<div class="scale" data-group="training.soreness">${[1, 2, 3, 4, 5].map((n, i) => `<button data-action="train" data-key="soreness" data-value="${n}" class="${tr.soreness === n ? 'on' : ''}">${n}<small>${['None', '', '', '', 'Very'][i]}</small></button>`).join('')}</div>`);
     html += `<div class="section-title">Tomorrow’s training</div>`;
     if (v._calHint) html += `<p class="tiny" style="margin:-4px 0 8px">Your calendar has ${esc(v._calHint)} at ${esc(v.planTime)}.</p>`;
-    html += q('What session is it?', choice('planType', SESSIONS));
-    if (v.planType !== 'Rest') html += q('What time?', choice('planTime', timeOpts(v.planTime)));
+    if (f.pre.has('planType')) html += `<p class="tiny" style="margin:-4px 0 8px">Your usual ${fmtDay(addDays(f.date, 1), { weekday: 'long' })} session is filled in. Tap if it’s different.</p>`;
+    html += q('What session is it?', choice('planType', SESSIONS)) + sessionNote(v.planType);
+    if (v.planType !== 'Rest') html += q('What time?', timePicker('planTime'));
     const pains = painLogs().filter((l) => l.date === f.date);
     html += `<div class="section-title" id="pain-today">Any pain today?</div>
       <div class="ctx">${pains.length ? pains.map((l) => `<div class="pain-line"><span class="pain-sev" style="--sev:${l.intensity}">${l.intensity}</span>${esc(l.name.charAt(0).toUpperCase() + l.name.slice(1))} · ${esc(l.type.toLowerCase())} · ${esc(l.timing.toLowerCase())}</div>`).join('') : '<span class="muted">Nothing logged today.</span>'}
@@ -712,10 +806,10 @@ function viewForm() {
 }
 function fmtHours(h) { const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return mm ? `${hh}h${pad(mm)}` : `${hh}h`; }
 
-const DISTS = [60, 100, 150, 200, 250, 300, 350, 400, 500, 600];
+const DISTS = [30, 40, 60, 100, 150, 200, 250, 300, 350, 400, 500, 600];
 const TKINDS = ['Rep', 'Time trial', 'Race'];
 function timesBlock(f, tr) {
-  const draft = f.values._t || (f.values._t = { dist: null, kind: tr.type === 'Race' ? 'Race' : 'Rep', txt: '' });
+  const draft = f.values._t || (f.values._t = { dist: (sessionInfo(tr.type) || {}).dist || null, kind: tr.type === 'Race' ? 'Race' : 'Rep', txt: '' });
   const pb = bests(f.date);
   const list = (tr.times || []).map((t, i) => {
     const isPb = !pb[t.dist] || t.sec < pb[t.dist].sec;
@@ -807,7 +901,7 @@ async function saveForm() {
   if (err) { S.form.error = err; const el = $('#form-err'); if (el) el.textContent = err; return; }
   const f = S.form;
   const v = { ...f.values, at: new Date().toISOString() };
-  delete v._lateHint; delete v._t; delete v._calHint;
+  delete v._lateHint; delete v._t; delete v._calHint; delete v._src;
   if (v.trainType === 'Rest') delete v.trainTime;
   if (v.planType === 'Rest') delete v.planTime;
   if (f.type === 'morning') v.bedMin = bedMinOf(v.bedtime);
@@ -824,7 +918,8 @@ async function saveForm() {
   else { S.data.days[f.date] = S.data.days[f.date] || {}; S.data.days[f.date][f.type] = v; }
   S.dirty = true; persist();
   S.form = null; S.tab = 'today'; render(); window.scrollTo(0, 0);
-  toast(pbMsg ? `Saved · ${pbMsg} 🔥` : 'Saved');
+  const rd = f.type === 'morning' ? readiness(f.date) : null;
+  toast(pbMsg ? `Saved · ${pbMsg} 🔥` : rd ? `Saved · Readiness ${rd.score}/100` : 'Saved');
   try { await push(); render(); } catch (e) { toast('Saved on this device. Will sync later.'); }
 }
 
@@ -934,6 +1029,9 @@ function viewTrends() {
     const recent = lastN('bedMin', 7, 'morning');
     html += `<div class="card"><h3>Lights out</h3>${lineChart([{ pts: bedPts, color: '#9B8CFF' }], { min: 210, max: 510, yfmt: clockOf })}${legend([['#9B8CFF', 'Bedtime (higher = later)']])}<p class="tiny" style="margin-top:6px">${recent.length ? `Last 7 nights: average ${clockOf(avg(recent))}, ${recent.filter((b) => b >= 360).length} after midnight.` : ''}</p></div>`;
   }
+  const rdPts = seriesFor((d) => { const r = readiness(d); return r ? r.score : null; }, n);
+  if (rdPts.some((p) => p.y != null)) html += `<div class="card"><h3>Readiness</h3>${lineChart([{ pts: rdPts, color: '#2FB67C' }], { min: 0, max: 100, h: 130, smooth: 3, yfmt: (v) => Math.round(v) })}${legend([['#2FB67C', 'Readiness /100 (3-day average)']])}</div>`;
+  html += fuelTrendCard(n);
   html += speedCard(n);
   html += painCard(n);
   // training load bars
@@ -1050,7 +1148,7 @@ function viewSettings() {
     <button class="btn full" data-action="sync" style="margin-bottom:8px">Sync now</button>
     <button class="btn full" data-action="export" style="margin-bottom:8px">Download my data</button>
     <button class="btn full" data-action="lock">Lock this device (removes the key)</button></div>
-  <p class="tiny">Kairos · ${S.dirty || S.painDirty ? 'unsynced changes on this device' : 'everything synced'}</p>
+  <p class="tiny">Kairos · ${S.dirty || S.painDirty || foodState().dirty ? 'unsynced changes on this device' : 'everything synced'}</p>
   <p class="tiny" style="margin-top:8px">Body map models: BodyParts3D, © The Database Center for Life Science, licensed under CC BY 4.0, simplified for mobile. Nerve paths and dermatomes are schematic. Kairos is a logging tool, not a diagnosis.</p>`;
 }
 function guessDevice() { return /iPhone|iPad/.test(navigator.userAgent) ? 'iphone' : 'laptop'; }
@@ -1119,6 +1217,7 @@ document.addEventListener('click', async (ev) => {
     f.values.training.times = [...(f.values.training.times || []), { dist: d.dist, sec: Math.round(sec * 100) / 100, kind: d.kind }];
     d.txt = ''; render();
   } else if (a === 'tdel') { f.values.training.times.splice(Number(el.dataset.i), 1); render(); }
+  else if (a.startsWith('fuel')) fuelClick(a, el);
   else if (a === 'unlock') unlock();
   else if (a === 'push') enablePush().catch((e) => toast('Couldn’t turn on reminders: ' + e.message));
   else if (a === 'sync') { toast('Syncing…'); try { await loadAll(); render(); toast('Up to date'); } catch { toast('Couldn’t reach GitHub'); } }
@@ -1133,6 +1232,8 @@ document.addEventListener('input', (ev) => {
   const el = ev.target, a = el.dataset.action, f = S.form;
   if (a === 'slide') { const v = Number(el.value); f.values[el.dataset.field] = v; f.pre.delete(el.dataset.field); const o = $('#o-' + el.dataset.field); if (o) o.textContent = fmtHours(v); }
   else if (a === 'text') f.values[el.dataset.field] = el.value;
+  else if (a === 'timepick') { f.values[el.dataset.field] = el.value || null; f.pre.delete(el.dataset.field); el.classList.remove('pre'); const c = el.parentElement.parentElement.querySelector('button'); if (c) c.className = ''; }
+  else if (a && a.startsWith('fuel')) fuelInput(a, el);
   else if (a === 'ttime') { f.values._t.txt = el.value; const e2 = $('#t-err'); if (e2) e2.textContent = ''; }
   else if (a === 'trainmin') { const n = parseInt(el.value, 10); f.values.training.minutes = isNaN(n) ? null : n; el.parentElement.querySelectorAll('button').forEach((b) => b.classList.remove('on')); }
   else if (a === 'answertext') f.values.answers[el.dataset.id] = el.value;
